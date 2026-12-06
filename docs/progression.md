@@ -115,7 +115,7 @@ YAML when its guide is written, after its hardware has been proven on a test bui
 | Mission | Level 1 | Level 2 | Level 3 (stretch) |
 |---|---|---|---|
 | 1 Sky Command | Command Center calculates your sky | directions from the sunset; how high things are in the sky; orbits | prediction |
-| 2 Plane Spotter | radio waves carry information; antenna length matches the wave; each plane sends its name and height | signal strength; line of sight and the horizon | placement experiment: beat your farthest plane; FM radio |
+| 2 Plane Spotter | radio waves carry information; antenna length matches the wave; each plane sends its name and height | signal strength; line of sight and the horizon | pilot radio experiment: one stick takes turns between plane checks and pilot voices, on an antenna cut for the wrong wave (revisits antenna length); FM radio |
 | 3 Weather Watcher | the backyard sensor reports by radio | yard vs forecast, and why the sun shield matters; NOAA weather radio | catch a weather balloon (`alt` out of range) |
 | 4 Secret Messages | radios pass messages along a mesh | range and obstacles (relies on line of sight, signal strength) | encryption: your own secret channel |
 | 5 Explorer | GPS finds you from satellites (relies on orbits); a compass (revisits directions) | range test with a grown-up | map your signal's reach |

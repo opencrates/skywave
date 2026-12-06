@@ -98,6 +98,27 @@ features:
     NWS hourly forecast for the ZIP code at the times the kid is outside (bus time, recess, after school, set by
     a grown-up), corrected by the Mission 3 backyard sensor from then on. A runs cold / runs warm setting shifts
     the thresholds
+- id: pilot-radio
+  mission: 2
+  title: Pilot radio on stick 1, with a plane check about once a minute
+  status: planned
+  source: 'Software · stick #1 time-share'
+  does: >-
+    Pilot radio button: stick #1 listens to the AM aircraft band (118–137 MHz) for pilots and controllers
+    near you, staying quiet between calls. About once a minute it stops for a few seconds to check the planes,
+    and between checks the map moves each plane that reported a track and ground speed, marked as an estimate;
+    the rest stay at their last spot, showing how old it is. Tap the plane whose call sign you heard (United 452 shows as UAL452; most small planes use their
+    tail number, such as N123AB) to mark the match
+  note: >-
+    Untested. The 69 mm plane antenna is a quarter of the 1090 MHz wave, but airband wants about 55–64 cm, so
+    expect only close planes, such as ones taking off or landing nearby. One stick can't do both at once: calls
+    during a plane check are missed, and so is a plane that comes into range and leaves
+    again between checks. The switch time
+    (readsb and an AM decoder such as RTLSDR-Airband taking turns on the stick), Pi memory, and hearing several
+    channels together still need testing on the rig. Which channels to listen to depends on the nearest airport,
+    which a grown-up picks at setup. Some airline radio names don't match the airline (British Airways says
+    Speedbird), so the app needs the FAA's call-sign table
+  link: https://github.com/rtl-airband/RTLSDR-Airband
 - id: noaa-check
   mission: 3
   title: NOAA check

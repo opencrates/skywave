@@ -54,6 +54,39 @@ documentation; items marked "test" need a bench build to confirm.
 - **Chart ✅:** planes per day opens the calendar, with a count per day and predictions.
 - **Be honest:** one receiver stick does planes and FM, but not both at once. While the kid listens to FM, plane
   counting pauses, and that day's count is marked "paused".
+- **Pilot radio (level 3, an experiment; nothing here is built or tested yet).** The same stick and the same 69 mm
+  antenna, no new parts. Features entry `pilot-radio`.
+  - **How it shares the stick:** mostly AM airband (118–137 MHz) with squelch, then a few seconds of 1090 about once
+    a minute. Planes say where they are about twice a second, so a short check should hear most planes in view
+    (to test). Between checks, a plane that reported a ground track and ground speed moves along them, with an
+    "estimated" tag on the dot and on any distance worked out from it; one without them stays at its last fix,
+    showing its age. Either way it gets a real position again only when a later check hears it. US planes that send
+    ADS-B only on 978 MHz (UAT) show up on a 1090 map only when an FAA ground station rebroadcasts them (ADS-R).
+  - **What's lost:** calls during a check, plus the switch time while one decoder (readsb) lets go of the stick and
+    the other (an AM decoder such as RTLSDR-Airband) opens it; and any plane that comes into range and leaves again
+    between checks. Plane counting keeps going, but the day's count is marked "partial" while pilot radio was on.
+    Measure the switch time on the test rig, and the missed calls by playing a recorded airband capture with known
+    call times, before promising a number. Waiting for a quiet
+    channel before each check (ignoring ATIS, which never goes quiet) should cut the loss; also to test.
+  - **Antenna:** 69 mm is a quarter wave at 1090 MHz; a quarter wave at 118–137 MHz is about 55–64 cm. Expect only
+    close planes, such as ones taking off or landing nearby. No one knows how far away a pilot can still be heard on
+    it: that's the kid's star 3 experiment. Log the farthest pilot the kid identified, with the distance marked
+    "estimated" when it came from between checks. Silence proves little (that plane may not have spoken).
+  - **Matching a voice to a plane:** radio carries no identity, so the kid does the matching. Airliners say their
+    airline's radio name and flight number ("United 452"), shown on the map as the 3-letter code plus number
+    (UAL452). Most small planes use their tail number ("November 1-2-3-Alpha-Bravo", N123AB), often with the plane type
+    in front ("Cessna 1-2-3-Alpha-Bravo"), and once the controller shortens it, only the last three characters
+    ("Cessna 3-Alpha-Bravo"). A few airline radio names don't look like the airline (British Airways is
+    "Speedbird"), so a lookup from the FAA's call-sign table (JO 7340.2) helps. The controller says the call sign
+    too, so a call sign tells you which plane the conversation is about, not whose voice it was. Highlight low
+    planes near the airport as likely talkers; the kid taps the one they heard. Some small planes fly under a
+    company call sign instead, so the app should accept a match to either.
+  - **Channels:** a grown-up picks the nearest airport at setup, and the app uses that airport's published
+    frequencies: tower, ground and approach where it has them, the common traffic frequency (CTAF) where there's
+    no tower, and ATIS (the recorded runway, weather and approach report). ATIS plays all the time, so it stays out of the
+    speaker mix unless the kid taps it. RTLSDR-Airband can decode several AM
+    channels at once when they fit in one tuning window; whether a given airport's channels fit, and how their
+    audio is mixed for the speaker, is to test.
 
 **3 Weather Watcher** (was Weather Spy) ✅
 - **Big visual:** yard temperature, plus humidity and when the sensor last reported (about every 16 s).

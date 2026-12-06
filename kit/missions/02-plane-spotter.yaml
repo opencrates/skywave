@@ -31,8 +31,13 @@ page:
   stars:                              # first drafts of the three stars; the tasks behind them come with the guide
   - Hang your antenna and see your first plane on the live map.
   - Find the farthest plane you can catch, and the highest one.
-  - Move or retune your antenna to beat your farthest catch, and log 100 planes.
+  - >-
+    Turn on pilot radio: stick #1 takes turns between pilot voices (118–137 MHz) and a quick plane check about
+    once a minute. Pick a close, low plane, listen for its call sign (United 452 is UAL452 on the map) and tap it
+    when you match. Your antenna is cut for planes, not voices, so it's an experiment: log what you hear and how
+    far away the plane was, even if all you get is silence.
 features:
+- pilot-radio
 - mission-02
 guide:
   status: not-written

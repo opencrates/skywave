@@ -60,7 +60,14 @@ documentation; items marked "test" need a bench build to confirm.
     ZIP code, so it lists nearby airports and their published channels from the FAA's 28-day airport data (NASR,
     CSV, with a frequency file), bundled on the Pi and refreshed with updates. Nothing here leaves the house.
   - **Defaults (starting points to tune with test families):**
-    - Airports within 10 miles, the nearest 4 at most.
+    - Airports within 10 miles, the nearest 4 at most, always listed.
+    - Farther towers join while they matter: a tower up to about 30 miles away is added to the scan when a plane
+      the stick can see near home looks like it's talking to it (low and lined up with one of its runways,
+      climbing out of it or coming in to land there), and drops off a few minutes after that plane is gone. That
+      should catch more passing planes bound for or leaving a farther airport, once they've switched to that
+      tower; farther out they're often still talking to approach, which the scan leaves out until the kid adds
+      it. The 30 miles, the "lined up" test and how
+      many farther towers at once are all to tune.
     - Each one's tower channels (all runways). For an airport with no tower, or after a part-time tower closes,
       its common traffic frequency (CTAF) instead, which is often the tower's own frequency. One frequency
       shared by several airports (common for CTAF) is one row naming all of them.

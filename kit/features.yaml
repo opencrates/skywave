@@ -117,7 +117,8 @@ features:
     during a plane check are missed or clipped, and so is a plane that comes into range and leaves again between
     checks. The stick hears channels live together when they fit within about 2.5 MHz; otherwise it scans them,
     5 channels a second, one at a time, so a call can be picked up a second late. Defaults to tune: airports
-    within 10 miles, nearest 4, tower or common traffic channels only (no ground, no ATIS; approach off until the
+    within 10 miles (nearest 4), plus any tower up to about 30 miles away while a plane near home seems to be
+    talking to it, tower or common traffic channels only (no ground, no ATIS; approach off until the
     kid adds it). Airports and channels come from the FAA's free airport data (updated every 28 days), kept on
     the Pi.
     Switch time, Pi memory, how long a check needs, and how many channels fit still need testing on the rig. Some

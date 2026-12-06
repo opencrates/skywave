@@ -33,7 +33,7 @@ page:
   - Find the farthest plane you can catch, and the highest one.
   - >-
     Turn on pilot radio: stick #1 listens to the airports near you and checks the planes between calls. When a
-    channel lights up, pick a close plane from its list, listen for its call sign (United 452 is UAL452) and tap
+    tower lights up, unmute it, pick a close plane from its list, listen for its call sign (United 452 is UAL452) and tap
     it when you match. Your antenna is cut for planes, not voices, so it's an experiment: note who spoke, pilot or
     tower, and how far away the plane was, even if all you get is silence.
 features:

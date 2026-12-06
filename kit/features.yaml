@@ -106,8 +106,8 @@ features:
   does: >-
     Pilot radio button: stick #1 listens to the AM aircraft band (118–137 MHz) on the tower channels of the
     airports near home, worked out from the ZIP code entered at setup. It scans them all by default; tap a tower
-    to hear just that one, or Scan to go back. Towers light up when someone talks, each with a mute button, and
-    under each lit tower is a list of planes nearby that are likely talking to it. Hear a call sign, tap the plane that matches (United 452 shows as UAL452; most small
+    to focus on it and unmute it, or Scan to go back. Every tower starts muted, with an activity light
+    that shows live chatter; unmute one to hear it. Under each lit tower is a list of planes nearby that are likely talking to it. Hear a call sign, tap the plane that matches (United 452 shows as UAL452; most small
     planes use their tail number, such as N123AB), and it goes in the logbook with the time; a wrong tap can be
     undone. Between calls the stick takes short plane checks, and between checks the map moves each plane that
     reported a track and ground speed, marked as an estimate

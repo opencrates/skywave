@@ -86,13 +86,17 @@ documentation; items marked "test" need a bench build to confirm.
       in multichannel mode; otherwise the stick scans them. Four to six tower rows take 0.8–1.2 s to cycle when
       idle, so a call on another channel can be picked up late and may lose its opening call sign (controllers say
       it first; pilots often end their reply with it). While a call holds the scan on one channel, calls on the
-      others can be picked up much later or missed. How much is lost is part of the loss test below. Each row has
-      a mute button.
-    - **Tap a tower:** the stick listens to just that row's channels, heard live together when they fit one
+      others can be picked up much later or missed. How much is lost is part of the loss test below.
+    - **Tap a tower:** the stick listens to just that row's channels and unmutes it, heard live together when they fit one
       window (check per airport), so no call is lost to scanning; plane checks can still clip one. The plane list
       shows only that row's likely planes: for a shared CTAF row, planes near any of its airports. A Scan button
       goes back.
-  - **What the kid sees:** a row per tower (the airport name and its frequency) that lights while someone talks.
+  - **What the kid sees:** a row per tower (the airport name and its frequency). Every row starts muted, so the
+    speaker stays quiet until the kid chooses; an activity light on each row shows live chatter, and the kid
+    unmutes a row to hear it. A light is only as good as what the stick is listening to: in Scan with every row
+    in one window, all lights are live; while scanning, only the channel the scanner has stopped on can light,
+    so a light can come on late or not at all for a short call; after tapping a tower, only that tower's light
+    is live and the others go dim until Scan.
     Under each lit row, the planes likely talking to it: low, near that airport, and climbing out or coming in to
     land. ADS-B doesn't say which channel a plane is on, so this list is a best guess from height, distance and
     climb, and it's labelled "likely".

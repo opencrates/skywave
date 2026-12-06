@@ -32,10 +32,10 @@ page:
   - Hang your antenna and see your first plane on the live map.
   - Find the farthest plane you can catch, and the highest one.
   - >-
-    Turn on pilot radio: stick #1 takes turns between pilot voices (118–137 MHz) and a quick plane check about
-    once a minute. Pick a close, low plane, listen for its call sign (United 452 is UAL452 on the map) and tap it
-    when you match. Your antenna is cut for planes, not voices, so it's an experiment: log what you hear and how
-    far away the plane was, even if all you get is silence.
+    Turn on pilot radio: stick #1 listens to the airports near you and checks the planes between calls. When a
+    channel lights up, pick a close plane from its list, listen for its call sign (United 452 is UAL452) and tap
+    it when you match. Your antenna is cut for planes, not voices, so it's an experiment: note who spoke, pilot or
+    tower, and how far away the plane was, even if all you get is silence.
 features:
 - pilot-radio
 - mission-02

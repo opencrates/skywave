@@ -87,6 +87,7 @@ station:
 records:
 - {id: farthest-plane, mission: 2, name: Farthest plane, status: planned}
 - {id: highest-plane, mission: 2, name: Highest plane, status: planned}
+- {id: farthest-call-sign, mission: 2, name: Farthest plane you matched by call sign, status: planned}
 - {id: coldest-night, mission: 3, name: Coldest night in the yard, status: planned}
 - {id: highest-balloon, mission: 3, name: Highest balloon heard, status: planned}
 - {id: farthest-am-station, mission: 6, name: Farthest AM station, status: planned}
@@ -94,6 +95,7 @@ records:
 firsts:
 - {id: first-plane, mission: 2, name: First plane, status: planned}
 - {id: first-military-plane, mission: 2, name: First military plane, status: planned}
+- {id: first-call-sign, mission: 2, name: First call sign you matched to a plane, status: planned}
 - {id: first-balloon-heard, mission: 3, name: First weather balloon heard, status: planned}
 - {id: first-balloon-found, mission: 3, name: First weather balloon found, status: planned}
 - {id: first-foreign-station, mission: 6, name: First station from another country, status: planned}

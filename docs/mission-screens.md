@@ -56,37 +56,68 @@ documentation; items marked "test" need a bench build to confirm.
   counting pauses, and that day's count is marked "paused".
 - **Pilot radio (level 3, an experiment; nothing here is built or tested yet).** The same stick and the same 69 mm
   antenna, no new parts. Features entry `pilot-radio`.
-  - **How it shares the stick:** mostly AM airband (118–137 MHz) with squelch, then a few seconds of 1090 about once
-    a minute. Planes say where they are about twice a second, so a short check should hear most planes in view
-    (to test). Between checks, a plane that reported a ground track and ground speed moves along them, with an
-    "estimated" tag on the dot and on any distance worked out from it; one without them stays at its last fix,
-    showing its age. Either way it gets a real position again only when a later check hears it. US planes that send
-    ADS-B only on 978 MHz (UAT) show up on a 1090 map only when an FAA ground station rebroadcasts them (ADS-R).
-  - **What's lost:** calls during a check, plus the switch time while one decoder (readsb) lets go of the stick and
-    the other (an AM decoder such as RTLSDR-Airband) opens it; and any plane that comes into range and leaves again
-    between checks. Plane counting keeps going, but the day's count is marked "partial" while pilot radio was on.
-    Measure the switch time on the test rig, and the missed calls by playing a recorded airband capture with known
-    call times, before promising a number. Waiting for a quiet
-    channel before each check (ignoring ATIS, which never goes quiet) should cut the loss; also to test.
-  - **Antenna:** 69 mm is a quarter wave at 1090 MHz; a quarter wave at 118–137 MHz is about 55–64 cm. Expect only
-    close planes, such as ones taking off or landing nearby. No one knows how far away a pilot can still be heard on
-    it: that's the kid's star 3 experiment. Log the farthest pilot the kid identified, with the distance marked
-    "estimated" when it came from between checks. Silence proves little (that plane may not have spoken).
+  - **Channels:** no airport step at setup. Command Center already has the home's latitude and longitude from the
+    ZIP code, so it lists the few airports within about 30 miles (to tune) and their published channels: tower,
+    ground and approach where they exist, the common traffic frequency (CTAF) for airports with no tower or a
+    tower that closes at night, and ATIS (the recorded runway, weather and approach report). Rows are labelled by
+    what the channel is used for, and one frequency shared by several airports (common for CTAF) is one row
+    naming all of them. The source is the FAA's 28-day airport data (NASR, CSV,
+    with a frequency file), bundled on the Pi and refreshed with updates; which file carries ATIS is to confirm.
+    The kid can add or drop channels; nothing here leaves the house.
+  - **Listening:** RTLSDR-Airband runs a stick in one mode at a time. In multichannel mode it hears every
+    channel inside one tuning window (about 2.5 MHz at the default 2.56 Msps) at once, with a separate audio
+    stream per channel, so the app knows which channels are talking and when all are quiet. In scan mode it
+    retunes to one channel at a time, fixed at 5 channels a second, stops while someone talks and logs which
+    channel it was, but it makes one audio stream and can't tell whether the other channels are quiet. So: use
+    multichannel mode when the kid's channels fit one window, and scan mode only when they don't. Idle, 5 to 10
+    channels take 1 to 2 s to cycle; every call it stops on adds to that. Whether a given area's channels fit one
+    window is to check per area. ATIS plays all the time, so it stays out of the listening set and plays only
+    when the kid taps it.
+  - **What the kid sees:** a row per channel (the airport, Tower or Approach, and its frequency) that lights while someone talks, with a
+    mute button. Under each lit channel, the planes likely talking to it: low and near that airport for tower,
+    on the ground for ground, farther out and descending or climbing for approach. ADS-B doesn't say which channel
+    a plane is on, so this list is a best guess from height, distance and climb, and it's labelled "likely".
+  - **Confirming a match:** the kid hears a call sign and taps the plane in the list (or on the map). The logbook
+    keeps the time, the channel, the call sign and the plane's distance (marked "estimated" if it came from
+    between checks). Distances are from the ZIP code's center point, not the house, so they're approximate. A wrong tap can be undone from the toast or the log; the undo is written to the log too, so
+    the history stays honest. Firsts and records only (first call sign matched, farthest plane matched), no
+    milestone ladder: how many a kid can hear depends on where they live. They count call-sign matches, not
+    pilots heard, because a controller may have said the call sign.
   - **Matching a voice to a plane:** radio carries no identity, so the kid does the matching. Airliners say their
     airline's radio name and flight number ("United 452"), shown on the map as the 3-letter code plus number
-    (UAL452). Most small planes use their tail number ("November 1-2-3-Alpha-Bravo", N123AB), often with the plane type
-    in front ("Cessna 1-2-3-Alpha-Bravo"), and once the controller shortens it, only the last three characters
-    ("Cessna 3-Alpha-Bravo"). A few airline radio names don't look like the airline (British Airways is
-    "Speedbird"), so a lookup from the FAA's call-sign table (JO 7340.2) helps. The controller says the call sign
-    too, so a call sign tells you which plane the conversation is about, not whose voice it was. Highlight low
-    planes near the airport as likely talkers; the kid taps the one they heard. Some small planes fly under a
-    company call sign instead, so the app should accept a match to either.
-  - **Channels:** a grown-up picks the nearest airport at setup, and the app uses that airport's published
-    frequencies: tower, ground and approach where it has them, the common traffic frequency (CTAF) where there's
-    no tower, and ATIS (the recorded runway, weather and approach report). ATIS plays all the time, so it stays out of the
-    speaker mix unless the kid taps it. RTLSDR-Airband can decode several AM
-    channels at once when they fit in one tuning window; whether a given airport's channels fit, and how their
-    audio is mixed for the speaker, is to test.
+    (UAL452). Most small planes use their tail number ("November 1-2-3-Alpha-Bravo", N123AB), often with the plane
+    type in front ("Cessna 1-2-3-Alpha-Bravo"), and once the controller shortens it, only the last three
+    characters ("Cessna 3-Alpha-Bravo"). Some small planes fly under a company call sign instead. A few airline
+    radio names don't look like the airline (British Airways is "Speedbird"), so the list shows the spoken name
+    from the FAA's call-sign table (JO 7340.2) next to the code. The controller says the call sign too, so a call
+    sign tells you which plane the conversation is about, not whose voice it was.
+  - **Plane check cadence (a starting point to tune on the rig).** ADS-B sends position about twice a second but
+    the call sign only about every 5 seconds (ICAO's DO-260B overview). So:
+    - A check lasts about 6 s, long enough to hear a new airborne plane's call sign once; a plane on the ground
+      and not moving may send it only every 10 s, so such a plane can appear with "call sign pending" until a
+      later check. A plane the map already knows only needs a fresh position: about a second in the air, but up to 5 s for a
+      plane sitting still on the ground. Lengthen the check
+      if the rig shows call signs missed.
+    - Check once every channel the stick can see is quiet, ideally right after a call ends, so the "likely
+      talking" list is fresh for the next call; aim for at least every 30 s. In scan mode the stick only hears
+      one channel at a time, so a check there can still cut into a call on another channel; that's one more reason
+      to prefer multichannel mode, and part of what the loss test measures. A plane on approach flies about 2–3 miles a
+      minute and may be turning, so even 30 s of guessing can be a mile or more off. 30 s is a starting point:
+      compare each guessed position with the next real fix on the rig and tune it.
+    - Never cut into a call for a check unless 60 s have passed with no check (a busy tower can talk nonstop).
+    - Measure what's lost by playing a recorded airband capture with known call times through the rig: count
+      calls missed entirely and calls clipped, across the whole time off airband (both decoder handoffs and
+      the check), including the calls the 60 s rule cuts into. Do this before promising a number.
+  - **Map between checks:** a plane that reported a ground track and ground speed moves along them, with an
+    "estimated" tag on the dot and on any distance worked out from it; one without them stays at its last fix,
+    showing its age. US planes that send ADS-B only on 978 MHz (UAT) show up on a 1090 map only when an FAA
+    ground station rebroadcasts them (ADS-R). Plane counting keeps going, but the day's count is marked
+    "partial" while pilot radio was on.
+  - **Antenna:** 69 mm is a quarter wave at 1090 MHz; a quarter wave at 118–137 MHz is about 55–64 cm. Expect only
+    close planes, such as ones taking off or landing nearby. No one knows how far away a pilot can still be heard
+    on it: that's the kid's star 3 experiment. The logbook can't settle it alone, because a call sign may have
+    come from the controller, so the kid notes whose voice it was (pilot or tower) in the field notes. Silence
+    proves little (that plane may not have spoken).
 
 **3 Weather Watcher** (was Weather Spy) ✅
 - **Big visual:** yard temperature, plus humidity and when the sensor last reported (about every 16 s).

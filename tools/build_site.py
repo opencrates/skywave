@@ -68,12 +68,18 @@ def prep_average(missions) -> int:
     return 5 * round(sum(m["prep"]["minutes"] for m in missions) / len(missions) / 5)
 
 
+STAR_NAMES = ("Get it working", "Figure it out", "Push it further")      # every mission's three levels, in order
+
+
 def kid_page(missions, parts_doc=None) -> str:
     powers = [{"n": m["mission"], "name": m["name"], "icon": m["icon"], "color": m["color"], "val": m["page"]["tile"],
                "doit": m["page"]["pitch"], "mins": m["build_minutes"], "build": m["page"]["build"],
                "items": m["page"]["box_items"], "bonus": m["page"].get("bonus"), "fact": m["page"]["fact"], "freq": m["freq"],
                "label": m["page"].get("label"), "prep": prep_time(m),
-               "levels": [{"n": lv["level"], "name": lv["name"], "summary": lv["summary"]} for lv in m.get("levels") or []]}
+               "levels": [{"n": lv["level"], "name": lv["name"], "summary": lv["summary"]} for lv in m.get("levels") or []]
+               # until a mission's levels are written, its card shows the first drafts of its three stars
+               or [{"n": i, "name": name, "summary": text} for i, (name, text) in enumerate(zip(STAR_NAMES, m["page"].get("stars") or []), 1)],
+               "draft": not m.get("levels")}
               for m in missions]
     tpl = (ROOT / "site/templates/kid.html").read_text()
     # the page shows kit text as HTML; check.py keeps it plain words, and this makes sure even if it's skipped
@@ -230,16 +236,36 @@ def icons() -> dict[str, str]:
             for name, vb, attrs, body in re.findall(r'<symbol id="i-([\w-]+)" viewBox="([^"]+)"([^>]*)>(.*?)</symbol>', tpl, re.S)}
 
 
+# Patches are pointy-top hexagons, so cut-out patches glued side by side tile like a honeycomb. Every patch, slot
+# and patch back shares one shape: HEX_H tall and HEX_W wide (the hexagon's width is its height times sqrt(3)/2).
+HEX_H, HEX_W = 1.4, round(1.4 * 3 ** .5 / 2, 4)      # inches
+HEX_VB = "0 0 173.2 200"                              # the same ratio, in the SVG's own units
+
+
+def hex_points(r: float) -> str:
+    """A pointy-top hexagon around the middle of HEX_VB, r from the centre to each corner."""
+    import math
+    return " ".join(f"{86.6 + r * math.cos(math.radians(a)):.1f},{100 + r * math.sin(math.radians(a)):.1f}"
+                    for a in (-90, -30, 30, 90, 150, 210))
+
+
+def hex_outline() -> str:
+    """An empty dashed hexagon: a slot to glue a patch into, or the back of a patch."""
+    return (f'<svg class="hex" viewBox="{HEX_VB}" aria-hidden="true"><polygon points="{hex_points(98.5)}" fill="none" '
+            f'stroke="#889" stroke-width="2" stroke-dasharray="6 5"/></svg>')
+
+
 def patch_svg(m, size: str = "100%", colour: bool = True) -> str:
-    """A round mission patch: icon, name and number, to color in or cut out."""
+    """A hexagonal mission patch: icon, name and number, to color in, and cut out along the dashed outer edge, which
+    is the same size as a collection slot."""
     icon = icons().get(m["icon"], "")
     fill = m["color"] if colour else "none"
-    return f"""<svg class="patch" viewBox="0 0 200 200" width="{size}" height="{size}" aria-hidden="true">
-<circle cx="100" cy="100" r="92" fill="{fill}" fill-opacity="{.18 if colour else 0}" stroke="currentColor" stroke-width="3"/>
-<circle cx="100" cy="100" r="80" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 5"/>
-<g transform="translate(64 44) scale(3)" color="currentColor">{icon}</g>
-<text x="100" y="142" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="17" fill="currentColor">{e(m['name'].upper())}</text>
-<text x="100" y="162" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">MISSION {m['mission']}</text></svg>"""
+    return f"""<svg class="patch" viewBox="{HEX_VB}" width="{size}" aria-hidden="true">
+<polygon points="{hex_points(98.5)}" fill="{fill}" fill-opacity="{.18 if colour else 0}" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5"/>
+<polygon points="{hex_points(86)}" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<g transform="translate(50.6 40) scale(3)" color="currentColor">{icon}</g>
+<text x="86.6" y="138" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="16" fill="currentColor">{e(m['name'].upper())}</text>
+<text x="86.6" y="157" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">MISSION {m['mission']}</text></svg>"""
 
 
 def chunk(items: list, size, budget: int) -> list[list]:
@@ -283,14 +309,17 @@ def book_pages(m, parts, all_missions) -> list[str]:
     pages += [notes, notes]
     if n == 1:
         # Mission 1's inside back cover collects every mission's patch; its own is printed there, to color in
-        slots = "".join(f'<div class="slot">{slot(x)}</div>' for x in all_missions)
-        end = [f'<h2>My patch collection</h2><p class="small">Each mission book ends with its patch. Cut it out and glue it here.</p><div class="slots">{slots}</div>',
+        # a honeycomb: rows of three, every other row shifted half a patch, so the glued patches fit edge to edge
+        slots = "".join(f'<div class="slot" style="left:{(i % 3 + (i // 3 % 2) / 2) / 3.5 * 100:.3f}%;top:{i // 3 * .75 / 3.25 * 100:.3f}%">'
+                        f'{slot(x)}</div>' for i, x in enumerate(all_missions))
+        end = [f'<h2>My patch collection</h2><p class="small">Each mission book ends with its patch. Cut it out and glue it here: '
+               f'the hexagons fit together like a honeycomb.</p><div class="slots">{slots}</div>',
                f'<div class="cover back"><h2>Skywave</h2><p class="small">A radio lab that levels up. Twelve missions, one Command Center.</p></div>']
     else:
         # the patch is on the back cover; the page behind it is the patch's back, so cutting it out loses nothing
         # the patch is a collection slot's size, at the same height on both pages, so its back lines up with it
-        end = [f'<h2>Mission {n} complete</h2><p class="small">The circle below is the back of your patch.</p>'
-               f'<div class="patch-spot back"><p>Mission {n}<br>Earned<br>______</p></div>',
+        end = [f'<h2>Mission {n} complete</h2><p class="small">The hexagon below is the back of your patch.</p>'
+               f'<div class="patch-spot back">{hex_outline()}<p>Mission {n}<br>Earned<br>______</p></div>',
                f'<div class="cover back"><h2>{e(m["name"])}</h2><p class="small">Cut out your patch along the dashed line and glue it '
                f'into the patch collection at the back of your Mission 1 book.</p></div><div class="patch-spot">{patch_svg(m, "100%")}</div>']
     while (len(pages) + len(end)) % 4:
@@ -312,10 +341,10 @@ def unlock_page(m) -> str:
 
 
 def slot(x) -> str:
-    """One circle in Mission 1's patch collection: its own patch printed to color in, the rest to glue."""
+    """One hexagon in Mission 1's patch collection: its own patch printed to color in, the rest to glue."""
     if x["mission"] == 1:
         return patch_svg(x, colour=False)
-    return f"<span>Glue your Mission {x['mission']} patch here</span>"
+    return f"{hex_outline()}<span>Glue your Mission {x['mission']} patch here</span>"
 
 
 def booklet_order(n: int) -> list[tuple[int, int]]:
@@ -359,17 +388,18 @@ BOOK_CSS = """
 .book .page h1{font-size:30pt;margin:.1in 0}.book .page h2{font-size:15pt;margin:.12in 0 .06in}.book .page h3{font-size:12pt;margin:0}.book .page p{margin:.05in 0}
 .book .page .eyebrow{color:#B83E0C}.book .page .meta,.book .page .small{font-size:9pt;color:#334}.book .folio{position:absolute;bottom:.22in;left:0;right:0;text-align:center;font:9pt "JetBrains Mono",monospace;color:#556}
 .screen-pages{display:grid;gap:18px;justify-items:center}.screen-pages .page{box-shadow:0 2px 10px rgba(0,0,0,.25);border-radius:4px;max-width:100%;height:auto;aspect-ratio:5.5/8.5;overflow:hidden}
-@media (max-width:600px){.screen-pages .page{width:100%;font-size:9pt;overflow:visible;min-width:0}.screen-pages .cover{grid-template-columns:minmax(0,1fr)}.screen-pages .cover-patch{max-width:100%}.screen-pages .slots{grid-template-columns:repeat(3,minmax(0,1fr))}.screen-pages .slot .patch{max-width:100%;height:auto}}
+@media (max-width:600px){.screen-pages .page{width:100%;font-size:9pt;overflow:visible;min-width:0}.screen-pages .cover{grid-template-columns:minmax(0,1fr)}.screen-pages .cover-patch{max-width:100%}.screen-pages .slots{width:100%}}
 .cover{display:grid;justify-items:center;text-align:center;gap:.08in;padding-top:.3in}.cover-patch{width:3.2in;color:#10213A}.cover .who{margin-top:.25in}.cover.back{padding-top:2.5in}
 .bstep{display:grid;grid-template-columns:.38in 1fr;gap:.1in;margin-bottom:.14in}.bstep .num{width:.32in;height:.32in;border-radius:50%;background:#10213A;color:#fff;display:grid;place-items:center;font:700 12pt "Chakra Petch",sans-serif}
 .bstep .check{background:#EEF3F8;border-radius:6px;padding:.05in .08in}
 .unlock-code{display:flex;gap:.1in;justify-content:center;margin:.2in 0}.unlock-code b{font:700 .5in monospace;border:2px solid #10213A;border-radius:6px;padding:.05in .12in}.boxes{margin:.06in 0;padding:0;list-style:none}.boxes li{padding-left:.26in;position:relative;margin:.05in 0}.boxes li::before{content:"";position:absolute;left:0;top:.03in;width:.14in;height:.14in;border:1.5px solid #10213A;border-radius:2px}
 .lv-top{display:flex;gap:.12in;align-items:center}.b-level .star{width:.9in;height:.9in;color:#10213A}.date{font-weight:700}
 .book table{width:100%;border-collapse:collapse;font-size:8.5pt}.book th,.book td{border:1px solid #889;padding:.03in}.book td{height:.42in}.book td.pts{font-size:7pt;color:#556}
-.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:.1in;margin-top:.1in}.slot{aspect-ratio:1;border:1.5px dashed #889;border-radius:50%;display:grid;place-items:center;text-align:center;font-size:7.5pt;color:#556;padding:.08in;color:#10213A}
-.patch-spot{position:absolute;top:4.6in;left:calc(50% - .7in);width:1.4in;height:1.4in;color:#10213A}
-.patch-spot.back{border:1.5px dashed #889;border-radius:50%;display:grid;place-items:center;text-align:center;font-size:9pt;font-weight:700}
-.slot .patch{width:1.3in;height:1.3in}
+.slots{position:relative;width:calc(3.5 * HEXW);max-width:100%;aspect-ratio:calc(3.5 * HEXWN) / calc(3.25 * HEXHN);margin:.15in auto 0}
+.slot{position:absolute;width:calc(100% / 3.5);height:calc(100% / 3.25);display:grid;place-items:center;text-align:center;font-size:7.5pt;color:#10213A}
+.slot>svg,.patch-spot>svg{position:absolute;inset:0;width:100%;height:100%}.slot span{position:relative;max-width:65%}
+.patch-spot{position:absolute;top:4.6in;left:calc(50% - HEXW / 2);width:HEXW;height:HEXH;color:#10213A}
+.patch-spot.back{display:grid;place-items:center;text-align:center;font-size:9pt;font-weight:700}.patch-spot.back p{position:relative}
 .lines{height:6.6in;background:repeating-linear-gradient(#fff 0 .32in,#BBC 0 calc(.32in + 1px))}
 .print-booklet,.print-single{display:none}
 .howto .modes{display:grid;gap:8px;margin:12px 0}.howto label{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -381,6 +411,8 @@ BOOK_CSS = """
   .page{box-shadow:none;border-radius:0}
 }
 """
+BOOK_CSS = (BOOK_CSS.replace("HEXWN", str(HEX_W)).replace("HEXHN", str(HEX_H))
+            .replace("HEXW", f"{HEX_W}in").replace("HEXH", f"{HEX_H}in"))        # the patch's size, from HEX_H
 LEVEL_CSS = """
 .level .lv-head{display:flex;gap:12px;align-items:center}.level .star{width:40px;height:40px;color:var(--accent)}.tasks{padding-left:20px;margin:8px 0 0}.tasks li{margin:8px 0}
 """

@@ -26,6 +26,10 @@ page:
   - Watt meter
   - Fused cables
   fact: Satellites run on solar power too. Now Command Center does.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Wire up your solar station and run Command Center from the sun.
+  - Compare how much power you get on a sunny day and a cloudy one.
+  - Keep Command Center running off-grid through a whole night.
 features:
 - mission-07
 guide:

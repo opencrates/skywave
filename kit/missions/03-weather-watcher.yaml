@@ -31,6 +31,10 @@ page:
   fact: >-
     Twice a day, the weather service launches balloons from about 90 places across the US. They radio back their
     position and the weather all the way to 100,000 feet, then parachute down. People chase them!
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Put up your mast and read your own backyard weather.
+  - Check your mast against the forecast for a week, and see who was closer.
+  - Predict tomorrow's high from your own readings, or follow a weather balloon if one flies within range.
 features:
 - noaa-check
 - balloon-tracking

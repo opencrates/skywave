@@ -28,6 +28,10 @@ page:
   bonus: 'Bonus: FM radio'
   fact: >-
     Planes shout out where they are about twice every second. Your antenna is cut to catch exactly that wave.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Hang your antenna and see your first plane on the live map.
+  - Find the farthest plane you can catch, and the highest one.
+  - Move or retune your antenna to beat your farthest catch, and log 100 planes.
 features:
 - mission-02
 guide:

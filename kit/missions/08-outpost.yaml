@@ -30,6 +30,10 @@ page:
   fact: >-
     Radio messages travel farther from up high. An antenna 30 feet up a tree can reach houses you could never reach
     from the ground.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Set up your outpost and get its first reading by radio.
+  - Raise the relay and find out how far your outpost can reach.
+  - Keep your outpost running for a week on solar power alone.
 features:
 - mission-08
 guide:

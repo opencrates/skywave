@@ -245,6 +245,8 @@ button { font: inherit; }
 .hero h1 .hot { color: var(--accent); }
 .zaps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 20px; font-weight: 800; }
 .zaps li { display: flex; gap: 12px; align-items: center; }
+.zaps .zm { margin-left: 8px; font: 700 12px/1 var(--mono, monospace); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--accent-ink); text-decoration: none; border: 1.5px solid currentColor; border-radius: 999px; padding: 3px 8px; vertical-align: 3px; }
+.zaps .zm:hover, .zaps .zm:focus-visible { background: var(--accent-ink); color: var(--surface); }
 .zaps svg { width: 30px; height: 30px; flex: none; color: var(--accent); background: var(--surface); border-radius: 50%; padding: 5px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .hero .fine { color: var(--muted); font-weight: 700; font-size: 15px; }
@@ -355,7 +357,7 @@ button.art:hover svg { transform: scale(1.03); } button.art svg { transition: tr
 .mission-jump { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0 0 48px; padding: 0; list-style: none; }
 .mission-jump a { display: grid; justify-items: center; align-content: start; gap: 6px; height: 100%; padding: 12px 6px 10px; border: 2px solid var(--line); border-radius: 16px; background: var(--bg); text-decoration: none; text-align: center; font-weight: 800; font-size: 14px; line-height: 1.15; }
 .mission-jump a:hover { border-color: var(--accent); }
-.mission-jump .patch { width: 40px; height: 40px; }
+.mission-jump .patch { width: 40px; height: 46px; }
 .mission-jump .patch svg { width: 20px; height: 20px; }
 .mission-jump small { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
 @media (max-width: 760px) { .mission-jump { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -364,7 +366,7 @@ button.art:hover svg { transform: scale(1.03); } button.art svg { transition: tr
 .art .bonus { position: absolute; top: 10px; right: 10px; background: var(--sun); color: #10213A; font-weight: 900; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
 .box-body { padding: 18px 20px 20px; display: grid; gap: 12px; align-content: start; }
 .box-top { display: flex; align-items: center; gap: 12px; }
-.patch { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; border: 2px dashed rgba(255,255,255,.75); box-shadow: 0 0 0 3px var(--pc); background: var(--pc); }
+.patch { width: 46px; height: 53px; flex: none; display: grid; place-items: center; color: #fff; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 173.2 200'%3E%3Cpolygon points='86.6,16 159.3,58 159.3,142 86.6,184 13.9,142 13.9,58' fill='none' stroke='white' stroke-opacity='.8' stroke-width='6' stroke-dasharray='14 10'/%3E%3C/svg%3E") center / 100% 100% no-repeat, var(--pc); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }   /* a hexagon, like the cut-out patch in the mission book */
 .patch svg { width: 22px; height: 22px; }
 .box-id { display: grid; gap: 2px; min-width: 0; }
 .box-no { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); }
@@ -514,10 +516,10 @@ footer .wrap { padding-block: 24px; }
         </div>
         <div class="hc-b">
         <ul class="zaps">
-          <li><svg aria-hidden="true"><use href="#i-plane"/></svg>See every plane overhead and hear the pilots</li>
-          <li><svg aria-hidden="true"><use href="#i-dish"/></svg>Catch pictures of the whole Earth from space</li>
-          <li><svg aria-hidden="true"><use href="#i-msg"/></svg>Send secret texts with no phone and no Wi-Fi</li>
-          <li><svg aria-hidden="true"><use href="#i-wave"/></svg>Hear radio from 1,000 miles away at night</li>
+          <li><svg aria-hidden="true"><use href="#i-plane"/></svg><span>See planes overhead on a live map <a class="zm" href="#mission-2">Mission 2</a></span></li>
+          <li><svg aria-hidden="true"><use href="#i-dish"/></svg><span>Catch pictures of the whole Earth from space <a class="zm" href="#mission-9">Mission 9</a></span></li>
+          <li><svg aria-hidden="true"><use href="#i-msg"/></svg><span>Send secret texts with no phone and no Wi-Fi <a class="zm" href="#mission-4">Mission 4</a></span></li>
+          <li><svg aria-hidden="true"><use href="#i-wave"/></svg><span>Hear radio from 1,000 miles away at night <a class="zm" href="#mission-6">Mission 6</a></span></li>
         </ul>
         <div class="hero-cta">
           <a class="btn" href="#how">How it works</a>
@@ -572,12 +574,12 @@ footer .wrap { padding-block: 24px; }
     <div class="section-head">
       <span class="eyebrow">Things your Command Center can do</span>
       <h2>Construct real antennas. Capture real signals.</h2>
-      <p>Radio waves are flying through your room right now. Planes, satellites, storms, and radio towers are all sending signals. Command Center lets you catch them.</p>
+      <p>Radio waves are flying through your room right now. Planes, satellites, storms, and radio towers are all sending invisible signals. Command Center lets you catch them, one mission at a time.</p>
     </div>
     <div class="stats">
+      <div class="stat"><b>12<small>RADIO BANDS</small></b><p>Tuned in across Missions 2 to 12, from lightning at 500 kHz to satellites at 1,694 MHz</p></div>
       <div class="stat"><b>100<small>MILES</small></b><p>How far away you can spot planes</p></div>
-      <div class="stat"><b>22,236<small>MILES UP</small></b><p>Where the weather satellite sends you pictures of Earth from</p></div>
-      <div class="stat"><b>1,000<small>MILES</small></b><p>How far AM radio can bounce to you at night</p></div>
+      <div class="stat"><b>2<small>TIMES A SECOND</small></b><p>About how often most planes overhead call out where they are</p></div>
       <div class="stat"><b>0<small>PHONES</small></b><p>Needed to text your family with your messengers</p></div>
     </div>
     <figure class="spectrum">
@@ -1054,7 +1056,7 @@ document.getElementById("arcs").innerHTML = ARCS.map(a => `
               <summary>The build, the stars, the box</summary>
               <div class="more-body">
                 <div class="build">${icon("wrench")}<span><b>${p.label || "Build time: about " + p.mins + " min"}</b>${p.build}</span></div>
-                ${p.levels && p.levels.length ? `<ol class="lv3" aria-label="Three levels">${p.levels.map(l => `<li>${starSvg}<span><b>${l.name}</b> ${l.summary}</span></li>`).join("")}</ol>`
+                ${p.levels && p.levels.length ? `<ol class="lv3" aria-label="Three levels">${p.levels.map(l => `<li>${starSvg}<span><b>${l.name}</b> ${l.summary}</span></li>`).join("")}</ol>${p.draft ? `<p class="lv-soon">A first draft: the tasks behind each star come with this mission's guide.</p>` : ""}`
                   : `<p class="lv-soon">Its three levels are still being written: get it working, figure it out, push it further.</p>`}
                 <div class="inbox"><span class="inbox-label">In the box</span><div class="inbox-items">${p.items.map(i => `<span>${i}</span>`).join("")}</div></div>
                 <p class="fact">${p.fact}</p>
@@ -1077,7 +1079,7 @@ document.querySelectorAll(".box .show").forEach(b => b.addEventListener("click",
 /* a jump to a mission (the patch strip, or a link to #mission-3) opens its card */
 const openTarget = () => { const box = /^#mission-\d+$/.test(location.hash) && document.querySelector(location.hash); if (box) box.querySelector(".more").open = true; };
 addEventListener("hashchange", openTarget);
-document.getElementById("jump").addEventListener("click", ev => { if (ev.target.closest("a")) setTimeout(openTarget); });   /* the same link again: no hashchange */
+document.querySelectorAll("#jump, .zaps").forEach(el => el.addEventListener("click", ev => { if (ev.target.closest('a[href^="#mission-"]')) setTimeout(openTarget); }));   /* the same link again: no hashchange */
 openTarget();
 slider.addEventListener("input", () => setMonth(+slider.value, true));
 nextBtn.addEventListener("click", () => setMonth(current === 12 ? 1 : current + 1, true));

@@ -29,6 +29,10 @@ page:
   fact: >-
     At night, AM signals bounce off a layer of the sky and travel super far. That bounce is called skywave. It's
     where we got our name!
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - String up your antenna and hear your first faraway AM station.
+  - Find the farthest station you can hear at night, and where it is.
+  - Catch shortwave from another continent and log what you heard.
 features:
 - mission-06
 guide:

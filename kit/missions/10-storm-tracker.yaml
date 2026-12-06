@@ -23,6 +23,10 @@ page:
   - Jumper wires
   - Mounting strip
   fact: Lightning is about 5 times hotter than the surface of the Sun.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Set up your sensor and run its test, so Command Center is listening for lightning.
+  - When a storm comes, follow it as it gets closer, then moves away.
+  - Predict when a storm will reach you, then check if you were right.
 features:
 - mission-10
 guide:

@@ -26,6 +26,10 @@ page:
   bonus: 'Bonus: live ham map'
   fact: >-
     The Space Station carries a ham radio, and astronauts talk to kids on it. With your license, that could be you.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Build your pointing antenna and hear a ham radio operator.
+  - Point your antenna to find a repeater, and log who you heard.
+  - Pass a practice exam for your own license.
 features:
 - mission-11
 guide:

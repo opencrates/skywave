@@ -26,6 +26,10 @@ page:
   - Lanyard
   fact: >-
     GPS satellites are 12,500 miles up. Your messenger listens to at least 4 of them to find you.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Type your first message back and show up on Command Center's map.
+  - Walk around your block with a grown-up and watch your dot move on Command Center's map.
+  - Send a message from each corner of your block and check which ones arrive.
 features:
 - mission-05
 guide:

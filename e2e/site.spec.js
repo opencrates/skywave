@@ -91,8 +91,9 @@ test("the kid page shows Sky Command's three levels when its card opens", async 
   await expect(card.locator(".lv3 li").first()).toBeVisible();
   await expect(card.locator(".lv3 li").first()).toContainText("Get it working Build it, set your alarm");
   await expect(card.locator(".prep-note")).toContainText(/Your grown-up's prep for this box: about \d+ min/);
-  await expect(page.locator(".box").nth(1).locator(".lv3")).toHaveCount(0);
-  await expect(page.locator(".box").nth(1).locator(".lv-soon")).toHaveCount(1);
+  await expect(card.locator(".lv-soon")).toHaveCount(0);                            // written levels: no draft note
+  await expect(page.locator(".box").nth(1).locator(".lv3 li")).toHaveCount(3);          // later missions show draft stars
+  await expect(page.locator(".box").nth(1).locator(".lv-soon")).toContainText("first draft");
 });
 
 test("every mission card shows its three stars, and the patch strip jumps to a card and opens it", async ({ page }) => {
@@ -112,6 +113,17 @@ test("every mission card shows its three stars, and the patch strip jumps to a c
   await expect(page.locator("#mission-12 details.more")).not.toHaveAttribute("open", "");
   await page.locator("#jump").getByRole("link", { name: /Fox Hunt/ }).click();
   await expect(page.locator("#mission-12 details.more")).toHaveAttribute("open", "");
+  for (const n of ["2", "9", "4", "6"]) {                                              // each hero line names its mission
+    const tag = page.locator(`.zaps a.zm[href="#mission-${n}"]`);
+    await expect(tag).toHaveText(`Mission ${n}`);
+  }
+  await page.locator('.zaps a.zm[href="#mission-9"]').click();
+  await expect(page.locator("#mission-9 details.more")).toHaveAttribute("open", "");
+  await expect(page.locator("#mission-9 .lv3 li")).toHaveCount(3);                    // every mission lists its stars
+  await expect(page.locator("#mission-9 .lv-soon")).toContainText("first draft");
+  await page.locator("#mission-9 details.more > summary").click();                     // closed, then the same hero link again
+  await page.locator('.zaps a.zm[href="#mission-9"]').click();
+  await expect(page.locator("#mission-9 details.more")).toHaveAttribute("open", "");
   await page.getByRole("button", { name: "See Weather Watcher on screen" }).click();    // the screen demo still works
   await expect(page.locator("#fName")).toHaveText("Weather Watcher");
 });

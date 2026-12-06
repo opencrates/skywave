@@ -24,6 +24,10 @@ page:
   bonus: 'Pass your exam: earn a real ham radio'
   fact: >-
     Ham clubs run fox hunts in parks. Someone hides a transmitter and everyone races to find it first.
+  stars:                              # first drafts of the three stars; the tasks behind them come with the guide
+  - Build your beacon and hear it on Command Center.
+  - Hide the beacon, then track it down with your antenna.
+  - Code a power of your own and add it to Command Center.
 features:
 - mission-12
 guide:

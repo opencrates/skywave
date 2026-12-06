@@ -727,11 +727,23 @@ def test_guide_page_prints_for_grown_ups(site):
     assert ".photo,.noprint,.badges{display:none!important}" in g
 
 
-def test_kid_page_shows_levels_for_missions_that_have_them(site):
+def test_kid_page_shows_three_stars_on_every_mission(site):
+    """Written levels where a mission has them; until then, the first drafts of its three stars, marked as drafts."""
     page = (site / "index.html").read_text()
     data = json.loads(re.search(r"const POWERS = (\[.*?\]);\n", page).group(1).replace("<\\/", "</"))
-    assert [l["name"] for l in data[0]["levels"]] == ["Get it working", "Figure it out", "Push it further"]
-    assert all(p["levels"] == [] for p in data[1:])
+    names = ["Get it working", "Figure it out", "Push it further"]
+    for p, m in zip(data, build_site.load()[2]):
+        assert [l["name"] for l in p["levels"]] == names, p["name"]
+        assert all(l["summary"].strip() for l in p["levels"])
+        for l in p["levels"]:                          # kid-facing: "make" is only ever the grown-up making the crate
+            assert not re.search(r"\bmak(e|es|ing)\b", l["summary"], re.I), l["summary"]
+        assert p["draft"] == (not m.get("levels")), p["name"]
+        if m.get("levels"):
+            assert not m["page"].get("stars"), f"{p['name']}: written levels replace the draft stars"
+        else:
+            assert len(m["page"]["stars"]) == 3, p["name"]
+    assert not data[0]["draft"] and all(p["draft"] for p in data[1:])
+    assert "A first draft: the tasks behind each star" in page
     assert "stickers" not in page and "printed at home" in page and "Your logbook" in page
 
 
@@ -1134,3 +1146,36 @@ def test_a_missing_fine_print_stops_the_build(monkeypatch):
     monkeypatch.setattr(build_site, "_disclaimer_html", lambda root: "")
     with pytest.raises(FileNotFoundError, match="disclaimer.yaml"):
         build_site.disclaimer_html()
+
+
+def test_patches_are_hexagons_that_fit_their_slots():
+    """A cut-out patch, a collection slot and a patch's back are one hexagon size, so glued patches tile."""
+    import math
+    assert math.isclose(build_site.HEX_W, build_site.HEX_H * math.sqrt(3) / 2, abs_tol=1e-3)
+    w, h = (float(x) for x in build_site.HEX_VB.split()[2:])
+    assert math.isclose(w / h, build_site.HEX_W / build_site.HEX_H, abs_tol=1e-3)
+    pts = [tuple(map(float, p.split(","))) for p in build_site.hex_points(98.5).split()]
+    assert len(pts) == 6 and min(y for _, y in pts) >= 0 and max(y for _, y in pts) <= h
+    assert min(x for x, _ in pts) >= 0 and max(x for x, _ in pts) <= w
+    css = build_site.BOOK_CSS
+    assert "HEXW" not in css and "HEXH" not in css
+    assert f"width:{build_site.HEX_W}in;height:{build_site.HEX_H}in" in css            # the cut-out patch
+    assert f"width:calc(3.5 * {build_site.HEX_W}in)" in css                             # the collection: 3.5 patches wide
+
+
+def test_patch_collection_is_a_honeycomb(site):
+    """Rows of three, every other row shifted half a patch, each row three quarters of a patch below the last."""
+    book = (site / "guide/m01-book.html").read_text()
+    pos = [(float(a), float(b)) for a, b in re.findall(r'class="slot" style="left:([\d.]+)%;top:([\d.]+)%"', book)]
+    pos = pos[:12]
+    assert len(pos) == 12
+    assert pos[0] == (0.0, 0.0) and pos[3] == (round(.5 / 3.5 * 100, 3), round(.75 / 3.25 * 100, 3))
+    assert max(l for l, _ in pos) + 100 / 3.5 <= 100.001 and max(t for _, t in pos) + 100 / 3.25 <= 100.001
+
+
+def test_the_patch_is_cut_on_the_same_hexagon_as_its_slot():
+    """The dashed line the kid cuts along is the patch's outer edge, the same hexagon as the collection slot."""
+    m = {"mission": 2, "name": "Plane Spotter", "icon": "plane", "color": "#1E9E8C"}
+    cut = re.search(r'<polygon points="([^"]+)"[^>]*stroke-dasharray', build_site.patch_svg(m))[1]
+    slot = re.search(r'<polygon points="([^"]+)"', build_site.hex_outline())[1]
+    assert cut == slot == build_site.hex_points(98.5)

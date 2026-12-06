@@ -52,7 +52,7 @@ test("crate guide: each box is an order per store with how early to order", asyn
   await expect(page.locator("#box-4 .sum-r .ahead")).toHaveText("order 3 weeks ahead");
   await expect(page.locator("#box-6 .sum-r .prep")).toHaveText(/^about \d+ min of prep$/);
   await expect(page.locator("#box-1 .printlist a")).toHaveText(["Mission book and patch", "Grown-up build guide"]);
-  await expect(page.locator("#box-2 .printlist")).toContainText("still being written");
+  await expect(page.locator("#box-2 .printlist")).toContainText("still under development");
 });
 
 test("guide index links to Mission 1 and says it's a draft", async ({ page }) => {

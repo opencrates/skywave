@@ -1057,7 +1057,7 @@ document.getElementById("arcs").innerHTML = ARCS.map(a => `
               <div class="more-body">
                 <div class="build">${icon("wrench")}<span><b>${p.label || "Build time: about " + p.mins + " min"}</b>${p.build}</span></div>
                 ${p.levels && p.levels.length ? `<ol class="lv3" aria-label="Three levels">${p.levels.map(l => `<li>${starSvg}<span><b>${l.name}</b> ${l.summary}</span></li>`).join("")}</ol>${p.draft ? `<p class="lv-soon">A first draft: the tasks behind each star come with this mission's guide.</p>` : ""}`
-                  : `<p class="lv-soon">Its three levels are still being written: get it working, figure it out, push it further.</p>`}
+                  : `<p class="lv-soon">Its three levels are still under development: get it working, figure it out, push it further.</p>`}
                 <div class="inbox"><span class="inbox-label">In the box</span><div class="inbox-items">${p.items.map(i => `<span>${i}</span>`).join("")}</div></div>
                 <p class="fact">${p.fact}</p>
                 <p class="prep-note">Your grown-up's prep for this box: ${p.prep}.</p>

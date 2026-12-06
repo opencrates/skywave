@@ -104,10 +104,10 @@ features:
   status: planned
   source: 'Software · stick #1 time-share'
   does: >-
-    Pilot radio button: stick #1 listens to the AM aircraft band (118–137 MHz) on the channels of the few airports
-    near home, worked out from the ZIP code entered at setup. Channels light up when someone talks, each with a
-    mute button, and the kid can add or drop channels. Under each lit channel is a list of planes nearby that are
-    likely talking to it. Hear a call sign, tap the plane that matches (United 452 shows as UAL452; most small
+    Pilot radio button: stick #1 listens to the AM aircraft band (118–137 MHz) on the tower channels of the
+    airports near home, worked out from the ZIP code entered at setup. It scans them all by default; tap a tower
+    to hear just that one, or Scan to go back. Towers light up when someone talks, each with a mute button, and
+    under each lit tower is a list of planes nearby that are likely talking to it. Hear a call sign, tap the plane that matches (United 452 shows as UAL452; most small
     planes use their tail number, such as N123AB), and it goes in the logbook with the time; a wrong tap can be
     undone. Between calls the stick takes short plane checks, and between checks the map moves each plane that
     reported a track and ground speed, marked as an estimate
@@ -115,8 +115,11 @@ features:
     Untested. The 69 mm plane antenna is a quarter of the 1090 MHz wave, but airband wants about 55–64 cm, so
     expect only close planes, such as ones taking off or landing nearby. One stick can't do both at once: calls
     during a plane check are missed or clipped, and so is a plane that comes into range and leaves again between
-    checks. The stick hears all channels at once when they fit within about 2.5 MHz; otherwise it scans them, 5
-    channels a second, one at a time. Airports and channels come from the FAA's free airport data (updated every 28 days), kept on the Pi.
+    checks. The stick hears channels live together when they fit within about 2.5 MHz; otherwise it scans them,
+    5 channels a second, one at a time, so a call can be picked up a second late. Defaults to tune: airports
+    within 10 miles, nearest 4, tower or common traffic channels only (no ground, no ATIS; approach off until the
+    kid adds it). Airports and channels come from the FAA's free airport data (updated every 28 days), kept on
+    the Pi.
     Switch time, Pi memory, how long a check needs, and how many channels fit still need testing on the rig. Some
     airline radio names don't match the airline (British Airways says Speedbird), so the app needs the FAA's
     call-sign table

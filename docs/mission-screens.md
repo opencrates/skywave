@@ -57,26 +57,38 @@ documentation; items marked "test" need a bench build to confirm.
 - **Pilot radio (level 3, an experiment; nothing here is built or tested yet).** The same stick and the same 69 mm
   antenna, no new parts. Features entry `pilot-radio`.
   - **Channels:** no airport step at setup. Command Center already has the home's latitude and longitude from the
-    ZIP code, so it lists the few airports within about 30 miles (to tune) and their published channels: tower,
-    ground and approach where they exist, the common traffic frequency (CTAF) for airports with no tower or a
-    tower that closes at night, and ATIS (the recorded runway, weather and approach report). Rows are labelled by
-    what the channel is used for, and one frequency shared by several airports (common for CTAF) is one row
-    naming all of them. The source is the FAA's 28-day airport data (NASR, CSV,
-    with a frequency file), bundled on the Pi and refreshed with updates; which file carries ATIS is to confirm.
-    The kid can add or drop channels; nothing here leaves the house.
-  - **Listening:** RTLSDR-Airband runs a stick in one mode at a time. In multichannel mode it hears every
-    channel inside one tuning window (about 2.5 MHz at the default 2.56 Msps) at once, with a separate audio
-    stream per channel, so the app knows which channels are talking and when all are quiet. In scan mode it
-    retunes to one channel at a time, fixed at 5 channels a second, stops while someone talks and logs which
-    channel it was, but it makes one audio stream and can't tell whether the other channels are quiet. So: use
-    multichannel mode when the kid's channels fit one window, and scan mode only when they don't. Idle, 5 to 10
-    channels take 1 to 2 s to cycle; every call it stops on adds to that. Whether a given area's channels fit one
-    window is to check per area. ATIS plays all the time, so it stays out of the listening set and plays only
-    when the kid taps it.
-  - **What the kid sees:** a row per channel (the airport, Tower or Approach, and its frequency) that lights while someone talks, with a
-    mute button. Under each lit channel, the planes likely talking to it: low and near that airport for tower,
-    on the ground for ground, farther out and descending or climbing for approach. ADS-B doesn't say which channel
-    a plane is on, so this list is a best guess from height, distance and climb, and it's labelled "likely".
+    ZIP code, so it lists nearby airports and their published channels from the FAA's 28-day airport data (NASR,
+    CSV, with a frequency file), bundled on the Pi and refreshed with updates. Nothing here leaves the house.
+  - **Defaults (starting points to tune with test families):**
+    - Airports within 10 miles, the nearest 4 at most.
+    - Each one's tower channels (all runways). For an airport with no tower, or after a part-time tower closes,
+      its common traffic frequency (CTAF) instead, which is often the tower's own frequency. One frequency
+      shared by several airports (common for CTAF) is one row naming all of them.
+    - Left out: ground, clearance and ramp channels (taxiing and lining up is the dull part, and planes on the
+      ground are the hardest to hear on this antenna) and ATIS (a recording that never stops).
+    - Approach is off at first; the kid can add it. Its planes are farther away, and which approach channel
+      covers the home depends on the runway in use. Height helps a radio reach, so whether ground or approach
+      planes come in better on this antenna is part of the star 3 experiment.
+  - **Listening: scan, or tap a tower.** RTLSDR-Airband runs a stick in one of two modes at a time. In
+    multichannel mode it hears every channel inside one tuning window (about 2.5 MHz at the default 2.56 Msps)
+    at once, with a separate audio stream per channel, so the app knows which channel is talking and when all are
+    quiet. In scan mode it retunes to one channel at a time, fixed at 5 channels a second, stops while someone
+    talks and logs which channel it was; it makes one audio stream and can't tell whether the other channels
+    are quiet.
+    - **Scan (the default):** every row in the list. When they all fit one window, they're heard live together
+      in multichannel mode; otherwise the stick scans them. Four to six tower rows take 0.8–1.2 s to cycle when
+      idle, so a call on another channel can be picked up late and may lose its opening call sign (controllers say
+      it first; pilots often end their reply with it). While a call holds the scan on one channel, calls on the
+      others can be picked up much later or missed. How much is lost is part of the loss test below. Each row has
+      a mute button.
+    - **Tap a tower:** the stick listens to just that row's channels, heard live together when they fit one
+      window (check per airport), so no call is lost to scanning; plane checks can still clip one. The plane list
+      shows only that row's likely planes: for a shared CTAF row, planes near any of its airports. A Scan button
+      goes back.
+  - **What the kid sees:** a row per tower (the airport name and its frequency) that lights while someone talks.
+    Under each lit row, the planes likely talking to it: low, near that airport, and climbing out or coming in to
+    land. ADS-B doesn't say which channel a plane is on, so this list is a best guess from height, distance and
+    climb, and it's labelled "likely".
   - **Confirming a match:** the kid hears a call sign and taps the plane in the list (or on the map). The logbook
     keeps the time, the channel, the call sign and the plane's distance (marked "estimated" if it came from
     between checks). Distances are from the ZIP code's center point, not the house, so they're approximate. A wrong tap can be undone from the toast or the log; the undo is written to the log too, so

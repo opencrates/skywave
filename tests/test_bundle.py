@@ -259,7 +259,7 @@ def test_the_installer_asks_for_sudo_and_rejects_unknown_options():
 def test_every_shell_script_passes_shellcheck():
     scripts = [INSTALL, ROOT / "deploy" / "test" / "run.sh", *sorted((ROOT / "apps" / "center" / "bin").glob("skywave-*"))]
     p = subprocess.run(["shellcheck", "-x", *map(str, scripts)], capture_output=True, text=True)
-    assert p.returncode == 0, p.stdout
+    assert p.returncode == 0, p.stdout + p.stderr
 
 
 def test_the_service_file_has_the_fields_the_installer_fills_in_and_waits_for_nothing():

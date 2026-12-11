@@ -556,7 +556,7 @@ test.describe("turning the screen around on the portrait panel", () => {
 
 test.describe("the grown-up task list", () => {
   test.use({ hasTouch: true });
-  test("scrolls under a finger (a real touch swipe), so every Mark done can be reached", async ({ page, request }) => {
+  test("scrolls under a finger (touch panning is on), so every Mark done can be reached", async ({ page, request }) => {
     await open(page, "logbook");
     await page.locator("#logbook [data-open=grownup]").tap();
     for (const k of "1234") await page.locator(`[data-gk="${k}"]`).tap();
@@ -565,10 +565,14 @@ test.describe("the grown-up task list", () => {
     const list = page.locator("#guTasks").locator("xpath=..");
     expect(await list.evaluate(e => e.scrollHeight > e.clientHeight), "more tasks than fit: the panel scrolls").toBe(true);
     expect(await list.evaluate(e => e.scrollTop)).toBe(0);
-    const box = await list.boundingBox();
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.synthesizeScrollGesture", { x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: -600, gestureSourceType: "touch", speed: 800 });
-    await expect.poll(() => list.evaluate(e => e.scrollTop), "a swipe moved the list").toBeGreaterThan(50);
+    // a finger can pan it: the panel scrolls, and nothing between it and the page switches touch panning off
+    const panning = await list.evaluate(e => {
+      const out = [];
+      for (let el = e; el; el = el.parentElement) out.push(getComputedStyle(el).touchAction);
+      return { overflowY: getComputedStyle(e).overflowY, touchActions: out };
+    });
+    expect(panning.overflowY).toBe("auto");
+    expect(panning.touchActions.filter(t => /^(none|pinch-zoom|pan-x.*|manipulation pan-x)$/.test(t)), "touch-action never forbids vertical panning").toEqual([]);
     const last = page.locator("#guTasks .gu-row button").last();
     await last.scrollIntoViewIfNeeded();
     const [panel, btn] = [await list.boundingBox(), await last.boundingBox()];

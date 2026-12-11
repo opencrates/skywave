@@ -212,6 +212,7 @@ if [ "$KIOSK" -eq 1 ]; then
   # Raspberry Pi OS starts labwc with -m (merge), so the desktop's own autostart still runs and this adds to it.
   # Written as the login itself, keeping any lines it already has.
   OTHERS="$(grep -v -x -F -e "$AUTOSTART_NOTE" -e "$AUTOSTART_LINE" "$AUTOSTART" 2>/dev/null || true)"
+  # shellcheck disable=SC2016
   { printf '%s\n' "$AUTOSTART_NOTE" "$AUTOSTART_LINE"          # first, so a line like "exit 0" further down cannot stop it
     [ -z "$OTHERS" ] || printf '%s\n' "$OTHERS"
   } | runuser -u "$TARGET_USER" -- sh -c 'mkdir -p "$1" && cat > "$2"' _ "$CFG" "$AUTOSTART"

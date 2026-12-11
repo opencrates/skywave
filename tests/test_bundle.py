@@ -265,7 +265,7 @@ def test_every_shell_script_passes_shellcheck():
 def test_the_service_file_has_the_fields_the_installer_fills_in_and_waits_for_nothing():
     text = (ROOT / "deploy" / "systemd" / "skywave.service").read_text()
     assert {"@USER@", "@ROOT@", "@DATA@"} <= {w for w in text.replace("=", " ").replace("/", " ").split() if w.startswith("@")}
-    assert "Restart=always" in text
+    assert "Restart=always" in text and "StartLimitIntervalSec=0" in text          # never gives up after a burst of crashes
     assert "network-online" not in text and "time-sync" not in text         # the alarm must not wait for Wi-Fi or the clock
     for line in text.splitlines():
         assert not line.startswith("ExecStart=") or "skywave_center.server" in line

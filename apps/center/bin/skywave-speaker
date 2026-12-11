@@ -1,0 +1,8 @@
+#!/bin/sh
+# Pair a Bluetooth speaker (run over SSH with the speaker in pairing mode) and see whether it is connected.
+# See skywave_center/speaker.py.
+HERE=$(dirname "$(readlink -f "$0")")       # the real folder, even when started through a link in /usr/local/bin
+VENV="$HERE/../../../venv/bin/python"       # the installer's Python, with Skyfield and PyYAML
+if [ -x "$VENV" ]; then PYTHON="${SKYWAVE_PYTHON:-$VENV}"; else PYTHON="${SKYWAVE_PYTHON:-python3}"; fi
+export PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PYTHON" -m skywave_center.speaker "$@"

@@ -61,7 +61,7 @@ AUTOSTART_LINE="$ROOT/current/apps/center/bin/skywave-session &"
 if [ "$UNINSTALL" -eq 1 ]; then
   say "Removing Skywave (your family's data in $DATA_DIR stays)"
   systemctl disable --now skywave 2>/dev/null || true
-  rm -f "$UNIT" /usr/local/bin/skywave-doctor /usr/local/bin/skywave-kiosk
+  rm -f "$UNIT" /usr/local/bin/skywave-doctor /usr/local/bin/skywave-kiosk /usr/local/bin/skywave-speaker
   systemctl daemon-reload || true
   AUTOSTART="$HOME_DIR/.config/labwc/autostart"
   if [ -f "$AUTOSTART" ] && [ ! -L "$AUTOSTART" ]; then            # take out our lines only; keep anything else in it
@@ -113,13 +113,15 @@ note "release $VERSION"
 
 # ---- 3. packages ----
 if [ "$APT" -eq 1 ]; then
-  if command -v chromium >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' 2>/dev/null; then
+  if command -v chromium >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v bluetoothctl >/dev/null 2>&1 && command -v rfkill >/dev/null 2>&1 \
+     && dpkg -s libspa-0.2-bluetooth wireplumber >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' 2>/dev/null; then
     note "Chromium and Python are already here: skipping the package step (so a second run works with no internet)"
   else
     say "Installing Chromium and Python from the Raspberry Pi OS repositories (needs the internet)"
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
-    apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates curl
+    # bluez and libspa-0.2-bluetooth are what lets PipeWire play through a Bluetooth speaker; wireplumber has wpctl
+    apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates curl bluez libspa-0.2-bluetooth wireplumber rfkill
   fi
 fi
 command -v chromium >/dev/null 2>&1 || [ "$KIOSK" -eq 0 ] || die "chromium is not installed (is the internet on?)."
@@ -151,6 +153,11 @@ switch_to "$REL"
 if [ -n "$PREV" ] && [ "$PREV" != "$(readlink -f "$REL")" ]; then note "previous release kept: $PREV"; fi
 ln -sfn "$ROOT/current/apps/center/bin/skywave-doctor" /usr/local/bin/skywave-doctor
 ln -sfn "$ROOT/current/apps/center/bin/skywave-kiosk"  /usr/local/bin/skywave-kiosk
+ln -sfn "$ROOT/current/apps/center/bin/skywave-speaker" /usr/local/bin/skywave-speaker
+
+# the Bluetooth radio must be on and not blocked (a Bluetooth speaker is paired later, with skywave-speaker pair)
+rfkill unblock bluetooth 2>/dev/null || true
+systemctl enable --now bluetooth 2>/dev/null || true
 
 # ---- 5. data ----
 say "Putting the sky data in place"
@@ -179,12 +186,13 @@ wait_for_server() {
   done
   return 1
 }
-activate() { render_unit "$REL" && systemctl enable skywave >/dev/null && systemctl restart skywave && wait_for_server; }
+activate() { render_unit "$REL" && systemctl enable skywave >/dev/null \
+  && { systemctl reset-failed skywave 2>/dev/null || true; } && systemctl restart skywave && wait_for_server; }
 if ! activate; then
   journalctl -u skywave -n 30 --no-pager || true
   if [ -n "$PREV" ] && [ "$PREV" != "$(readlink -f "$REL")" ]; then
     note "the new release did not start: going back to the one that worked ($PREV)"
-    switch_to "$PREV"; render_unit "$PREV" && systemctl restart skywave
+    switch_to "$PREV"; render_unit "$PREV" && { systemctl reset-failed skywave 2>/dev/null || true; } && systemctl restart skywave
     wait_for_server && note "the earlier release is running again"
   fi
   die "Command Center $VERSION did not start. The lines above say why."
@@ -235,6 +243,7 @@ fi
 say "Done"
 note "Release $VERSION is installed for $TARGET_USER."
 note "After the restart the screen opens Command Center. Then run:  skywave-doctor"
+note "A Bluetooth speaker: switch it on in pairing mode, then run:  skywave-speaker pair"
 if [ "$REBOOT" -eq 1 ] && [ "$KIOSK" -eq 1 ]; then
   note "Restarting in 10 seconds (Ctrl+C to cancel)."
   sleep 10

@@ -306,6 +306,32 @@ test.describe("bedside alarm", () => {
     expect(Math.min(...vols.slice(-3))).toBeLessThan(.25);                               // the second alarm, from soft
   });
 
+  test("the first sound after a quiet spell opens fresh audio, so a speaker switched on since is used", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.OPENED = 0; window.CLOSED = 0;
+      class Param { setValueAtTime() {} exponentialRampToValueAtTime() {} set value(v) {} }
+      class Osc { constructor() { this.frequency = new Param(); } connect(g) { return g; } start() {} stop() {} }
+      window.AudioContext = class { constructor() { OPENED++; this.currentTime = 0; this.state = "running"; this.destination = {}; }
+        createOscillator() { return new Osc(); } createGain() { return { gain: new Param(), connect: n => n }; } resume() {} close() { CLOSED++; } };
+    });
+    await page.clock.install();
+    await page.goto("/");
+    const count = () => page.evaluate(() => [OPENED, CLOSED]);
+    await page.evaluate(() => playSound("chimes", .1));
+    expect(await count()).toEqual([1, 0]);
+    await page.clock.fastForward(30000);
+    await page.evaluate(() => playSound("chimes", .1));
+    expect(await count(), "within two minutes: the same audio").toEqual([1, 0]);
+    await page.evaluate(() => playSound("chimes", .1, true));
+    await page.clock.fastForward(3 * 60000);
+    await page.evaluate(() => playSound("birds", .1, true));
+    expect(await count(), "a preview never starts a new one").toEqual([1, 0]);
+    await page.evaluate(() => playSound("chimes", .1));
+    expect(await count(), "after a quiet spell: the old one closed, a new one opened").toEqual([2, 1]);
+    for (let i = 0; i < 5; i++) { await page.clock.fastForward(40000); await page.evaluate(() => playSound("chimes", .1)); }
+    expect(await count(), "sounds every 40 seconds for over three minutes: opened afresh once more, so a speaker that came up mid-alarm is used").toEqual([3, 2]);
+  });
+
   test("at night it asks rarely, and wakes right when the glow is due", async ({ page }) => {
     await page.clock.install();
     const frozen = new Date(require("fs").readFileSync("apps/demo-data/now.txt", "utf8").trim());

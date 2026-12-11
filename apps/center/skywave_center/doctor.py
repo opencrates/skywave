@@ -171,9 +171,18 @@ def _sinks(text: str) -> list[tuple[bool, str, str]]:
     return sinks
 
 
-def find_usb(h: Host, sinks: list) -> tuple | None:
-    """The USB speaker among the sound outputs. Many show only the product's name ("Pebbles Analog Stereo"), so an
-    output that is not the built-in HDMI is asked what it is: a USB one is named alsa_output.usb-... underneath."""
+def find_speaker(h: Host, sinks: list, mac: str | None = None) -> tuple | None:
+    """The speaker among the sound outputs: a USB one or a Bluetooth one. Many show only the product's name
+    ("Pebbles Analog Stereo", "KiwiCo Speaker"), so an output that is not the built-in HDMI is asked what it is: a USB
+    one is named alsa_output.usb-... underneath and a Bluetooth one bluez_output.... A speaker with "usb" in its name
+    is taken at its word. When a Bluetooth speaker was paired (`mac`), its output is the one that counts: a USB headset
+    plugged in beside it must not take the alarm."""
+    if mac:
+        for sink in sinks:
+            if not re.search(r"hdmi|built-in", sink[2], re.I):
+                rc, out = h.run(["wpctl", "inspect", sink[1]])
+                if rc == 0 and f"BLUEZ_OUTPUT.{mac.upper().replace(':', '_')}" in out.upper():
+                    return sink
     for sink in sinks:
         if re.search(r"usb", sink[2], re.I):
             return sink
@@ -181,9 +190,25 @@ def find_usb(h: Host, sinks: list) -> tuple | None:
         if re.search(r"hdmi|built-in", sink[2], re.I):
             continue
         rc, out = h.run(["wpctl", "inspect", sink[1]])
-        if rc == 0 and re.search(r'alsa_output\.usb-|device\.bus = "usb"', out):
+        if rc == 0 and re.search(r'alsa_output\.usb-|device\.bus = "usb"|bluez_output\.|device\.api = "bluez5"', out):
             return sink
     return None
+
+
+def saved_speaker(data_dir: Path) -> dict | None:
+    """The Bluetooth speaker paired with `skywave-speaker pair`, if any (see speaker.py)."""
+    try:
+        got = json.loads((Path(data_dir) / "speaker.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) and isinstance(got.get("mac"), str) and isinstance(got.get("name"), str) else None
+
+
+def check_bluetooth(h: Host, saved: dict) -> Check:
+    rc, out = h.run(["bluetoothctl", "info", saved["mac"]])
+    if rc == 0 and re.search(r"^\s*Connected:\s*yes", out, re.M | re.I):
+        return Check("bluetooth", "ok", f"{saved['name']} is connected")
+    return Check("bluetooth", "warn", f"{saved['name']} is not connected: is it switched on and close by?", "skywave-speaker connect")
 
 
 def check_sound(h: Host) -> Check:
@@ -194,13 +219,14 @@ def check_sound(h: Host) -> Check:
     sinks = _sinks(out)
     if not sinks:
         return Check("sound", "warn", "could not read the list of sound outputs", "wpctl status")
-    usb = find_usb(h, sinks)
+    paired = saved_speaker(h.data_dir)
+    usb = find_speaker(h, sinks, paired["mac"] if paired else None)
     default = next((s for s in sinks if s[0]), None)
     if usb is None:
-        return Check("sound", "warn", "no USB speaker seen: the alarm would play from the wrong place or not at all",
-                     "plug the speaker into any USB port, then run skywave-doctor again")
+        return Check("sound", "warn", "no speaker seen: the alarm would play from the wrong place or not at all",
+                     "plug in the USB speaker, or pair a Bluetooth one with skywave-speaker pair, then run skywave-doctor again")
     if default is None or default[1] != usb[1]:
-        return Check("sound", "warn", f"the default sound output is not the USB speaker ({default[2] if default else 'none'})",
+        return Check("sound", "warn", f"the default sound output is not the speaker ({default[2] if default else 'none'})",
                      f"wpctl set-default {usb[1]}")
     rc, vol = h.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
     m = re.search(r"Volume:\s*([\d.]+)", vol)
@@ -211,7 +237,7 @@ def check_sound(h: Host) -> Check:
         return Check("sound", "warn", f"the speaker volume is very low ({round(level * 100)}%)",
                      "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.6")
     shown = f", volume {round(level * 100)}%" if level is not None else ""
-    return Check("sound", "ok", f"the USB speaker is the default output{shown}")
+    return Check("sound", "ok", f"the speaker is the default output{shown}")
 
 
 def check_clock(h: Host) -> Check:
@@ -274,7 +300,9 @@ def check_room(h: Host) -> Check:
 def run_all(h: Host | None = None) -> list[Check]:
     h = h or Host()
     server, status = check_server(h)
+    saved = saved_speaker(h.data_dir)
     return [server, check_setup(status), check_kiosk(h), check_display(h), check_touch(h), check_sound(h),
+            *([check_bluetooth(h, saved)] if saved else []),
             check_clock(h), check_feeds(h), check_power(h), check_heat(h), check_room(h)]
 
 
@@ -307,12 +335,12 @@ def beep(h: Host) -> Check:
 
 # ---------- the one thing that is fixed for you, at every start ----------
 
-NO_SPEAKER, WONT_TAKE = "no USB speaker found", "the sound server would not take the speaker settings"
+NO_SPEAKER, WONT_TAKE = "no speaker found", "the sound server would not take the speaker settings"
 SAFE_VOLUME = (0.3, 0.6)       # the kit's note: one Pi rebooted when the speaker was loud, so never past 60%
 
 
 def fix_sound(h: Host, tries: int = 30, sleep=time.sleep) -> list[str]:
-    """Make the USB speaker the default output, unmuted, at a volume between 30% and 60%.
+    """Make the speaker (USB or Bluetooth) the default output, unmuted, at a volume between 30% and 60%.
 
     The desktop session runs this at login. The sound server starts a moment after the desktop, so it waits, and it
     tries the whole thing again if the sound server refuses a change. Returns what it did, for the log (empty when
@@ -321,7 +349,8 @@ def fix_sound(h: Host, tries: int = 30, sleep=time.sleep) -> list[str]:
     for attempt in range(max(tries, 1)):
         rc, out = h.run(["wpctl", "status"])
         sinks = _sinks(out) if rc == 0 else []
-        usb = find_usb(h, sinks)
+        paired = saved_speaker(h.data_dir)
+        usb = find_speaker(h, sinks, paired["mac"] if paired else None)
         if usb:
             found = True
             default = next((s for s in sinks if s[0]), None)

@@ -37,7 +37,7 @@ needs the internet once. Everything else is in the bundle.
 | `~/.skywave/` | everything the family owns: settings, the logbook (`skywave.db`), caches, the ephemeris and ZIP table. Mode 700. The installer never deletes it |
 | `~/.config/labwc/autostart` | one line (plus a comment) that starts `skywave-session`: the speaker fix, then the kiosk, again after any exit. Written as the login, keeping any lines already there. Raspberry Pi OS starts labwc with `-m` (`/usr/bin/labwc-pi`), so this adds to the desktop's own autostart (panel, wallpaper, USB mounting) instead of replacing it; the container test starts labwc the same way and checks both ran |
 | desktop auto-login | `raspi-config nonint do_boot_behaviour B4`, so the Pi powers on straight into the kiosk |
-| `/usr/local/bin/skywave-doctor`, `skywave-kiosk` | links to the scripts in `apps/center/bin/` |
+| `/usr/local/bin/skywave-doctor`, `skywave-kiosk`, `skywave-speaker` | links to the scripts in `apps/center/bin/` |
 
 The kiosk is Chromium with `--kiosk --autoplay-policy=no-user-gesture-required` (without that flag the alarm is silent
 on a screen nobody has touched; `tools/check.py` enforces it), with pinch zoom and swipe-back off. It opens no window
@@ -58,6 +58,40 @@ panel), Command Center turns its own picture: in a window taller than wide the 1
 browser maps touches through the turn. **Turn screen around** (on the first-start setup screen and on the grown-up
 screen) adds a half turn for a panel that ended up the other way up. It is saved on the device, needs no PIN, and is
 tested at 720x1280 in both turns (`e2e/`, "portrait panel").
+
+## The speaker
+
+A USB speaker needs nothing: `skywave-doctor` finds it and the login makes it the default sound output at 30 to 60%
+volume (the kit notes a Pi that rebooted when a USB speaker was loud).
+
+A **Bluetooth speaker** is paired once, over SSH, because the desktop's own Bluetooth icon is hidden behind the kiosk
+and the app has no pairing screen. Put the speaker in pairing mode, then:
+
+```bash
+skywave-speaker pair --name <words in its name>      # or: skywave-speaker pair   (lists what it sees), or --mac AA:BB:..
+skywave-doctor --beep
+```
+
+That scans for 12 seconds, pairs and trusts it through `bluetoothctl` (a pairing agent that asks for no PIN), connects,
+remembers it in `~/.skywave/speaker.json`, writes a WirePlumber rule that keeps the speaker's output awake (so the
+alarm's first notes are not lost; `skywave-speaker keep-awake off` removes it), and makes it the default output. Then,
+for as long as the desktop session runs, `skywave-speaker watch` reconnects it whenever it is switched on or drops
+(looking again after 15, 30, 60, then every 120 seconds while it is off), and makes it the default output again.
+`skywave-doctor` gets a `bluetooth` line only once a speaker has been paired. Also: `skywave-speaker status`, `connect`
+and `forget`.
+
+The browser opens its audio output once; a speaker that comes up later is only used by audio opened afterwards. So the
+first sound after two quiet minutes (a new alarm) opens fresh audio.
+
+**Not yet confirmed on real hardware** (the research found no sources): whether BlueZ reconnects a trusted speaker by
+itself after a reboot or a power cut (the watcher does not depend on it), the exact `wpctl status` name of the speaker's
+output (the doctor asks `wpctl inspect` for `bluez_output.` instead of trusting names), whether WirePlumber accepts the
+keep-awake rule as written, and whether Chromium follows a default-output change on its own. The first real Pi is where
+these are settled; `deploy/test/run.sh` cannot.
+
+The KiwiCo speaker kits (Silly Speaker "KiwiCo Speaker", Kinetic Light-Up Speaker "DW-CT14+", Laser Speaker "BT-Audio")
+have no battery or switch and play only while on USB power; they pair by plugging in and choosing the name when the blue
+light blinks, and a solid blue light seems to mean another device already holds the connection.
 
 ## Rebuilding the bundle
 

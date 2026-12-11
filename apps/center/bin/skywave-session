@@ -12,6 +12,7 @@ PROFILE="${SKYWAVE_DATA:-$HOME/.skywave}/chromium"
 # keep the log from filling the memory card
 if [ "$(wc -c <"$LOG" 2>/dev/null || echo 0)" -gt 1000000 ]; then tail -c 200000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi
 ( "$PYTHON" -m skywave_center.doctor --fix-sound >>"$LOG" 2>&1 ) &
+( "$PYTHON" -m skywave_center.speaker watch >>"$LOG" 2>&1 ) &         # a paired Bluetooth speaker: keep it connected
 quick=0
 while :; do
   began=$(date +%s)

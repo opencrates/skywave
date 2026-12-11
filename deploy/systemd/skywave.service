@@ -4,6 +4,9 @@
 Description=Skywave Command Center
 # No wait for the network or the clock: Command Center works from what it saved, and the alarm must not wait for Wi-Fi.
 After=local-fs.target
+# An alarm clock keeps trying: systemd's default (give up after 5 starts in 10 seconds) would leave a crash-looping
+# server dead until someone ran a command.
+StartLimitIntervalSec=0
 
 [Service]
 User=@USER@

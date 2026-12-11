@@ -49,7 +49,7 @@ class Pi(doctor.Host):
     """A pretend Pi. `broken` names what to break."""
 
     def __init__(self, **broken):
-        self.port, self.data_dir = 8080, Path("/tmp")
+        self.port, self.data_dir = 8080, Path("/nonexistent-skywave-data")
         self.b, self.cmds = broken, []
 
     def run(self, cmd, timeout=10):
@@ -320,7 +320,7 @@ def test_fix_sound_waits_for_the_sound_server_then_gives_up():
     h = Sound(appears_after=3)
     assert doctor.fix_sound(h, tries=10, sleep=naps.append) == [] and naps == [2, 2, 2] and h.looks == 5     # 4 to find it, 1 to read back
     h = Sound(appears_after=99)
-    assert doctor.fix_sound(h, tries=3, sleep=naps.append) == ["no USB speaker found"] and h.looks == 3
+    assert doctor.fix_sound(h, tries=3, sleep=naps.append) == ["no speaker found"] and h.looks == 3
     assert h.told() == []
 
 
@@ -377,16 +377,16 @@ WORDS = [   # (what is broken, which check, status, what it says, the fix it off
      "power off and check the display ribbon and its latches (guide step 4)"),
     ({}, "touch", "ok", "touch input found: 10-0038 generic ft5x06 (79)", ""),
     ({"input": ""}, "touch", "warn", "no touch input device found", "power off and check the display ribbon; touch uses the same cable"),
-    ({}, "sound", "ok", "the USB speaker is the default output, volume 60%", ""),
+    ({}, "sound", "ok", "the speaker is the default output, volume 60%", ""),
     ({"wpctl": (127, "x")}, "sound", "warn", "the sound server did not answer (normal over SSH before the first reboot)", "sudo reboot"),
     ({"wpctl": (0, "x")}, "sound", "warn", "could not read the list of sound outputs", "wpctl status"),
-    ({"wpctl": (0, WPCTL_NO_USB)}, "sound", "warn", "no USB speaker seen: the alarm would play from the wrong place or not at all",
-     "plug the speaker into any USB port, then run skywave-doctor again"),
+    ({"wpctl": (0, WPCTL_NO_USB)}, "sound", "warn", "no speaker seen: the alarm would play from the wrong place or not at all",
+     "plug in the USB speaker, or pair a Bluetooth one with skywave-speaker pair, then run skywave-doctor again"),
     ({"wpctl": (0, WPCTL_HDMI_DEFAULT)}, "sound", "warn",
-     "the default sound output is not the USB speaker (Built-in Audio Digital Stereo (HDMI))", "wpctl set-default 53"),
+     "the default sound output is not the speaker (Built-in Audio Digital Stereo (HDMI))", "wpctl set-default 53"),
     ({"volume": (0, "Volume: 0.50 [MUTED]")}, "sound", "fail", "the speaker is muted", "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0"),
     ({"volume": (0, "Volume: 0.15")}, "sound", "warn", "the speaker volume is very low (15%)", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.6"),
-    ({"volume": (1, "")}, "sound", "ok", "the USB speaker is the default output", ""),
+    ({"volume": (1, "")}, "sound", "ok", "the speaker is the default output", ""),
     ({}, "clock", "ok", "the clock is set from the internet", ""),
     ({"clock": (0, "no")}, "clock", "warn", "the clock is not synchronised yet: the alarm would ring at the wrong time",
      "check the Wi-Fi, then: sudo timedatectl set-ntp true"),
@@ -458,7 +458,7 @@ def test_touch_matches_the_known_touch_chips_in_any_case():
 def test_a_speaker_called_usb_in_any_case_is_found_and_a_missing_volume_reading_is_not_a_failure():
     status = WPCTL_USB_DEFAULT.replace("USB PnP Sound Device Analog Stereo", "usb audio")
     assert check(Pi(wpctl=(0, status)), "sound")[0] == "ok"
-    assert check(Pi(volume=(0, "no number here")), "sound") == ("ok", "the USB speaker is the default output", "")
+    assert check(Pi(volume=(0, "no number here")), "sound") == ("ok", "the speaker is the default output", "")
     assert check(Pi(volume=(1, "Volume: 0.05")), "sound")[0] == "ok"          # a failed reading is not trusted either
 
 
@@ -589,7 +589,7 @@ def test_fix_sound_runs_exactly_these_wpctl_commands_by_sink_id():
 def test_fix_sound_makes_one_attempt_at_a_time_and_stops_when_tries_run_out():
     for tries, looks, naps in [(1, 1, 0), (2, 2, 1), (5, 5, 4)]:
         h, napped = Sound(appears_after=99), []
-        assert doctor.fix_sound(h, tries=tries, sleep=napped.append) == ["no USB speaker found"]
+        assert doctor.fix_sound(h, tries=tries, sleep=napped.append) == ["no speaker found"]
         assert (h.looks, len(napped)) == (looks, naps), tries
     h = Sound(appears_after=99)
     doctor.fix_sound(h, tries=0, sleep=lambda s: None)          # nonsense counts still look once
@@ -603,12 +603,12 @@ def test_fix_sound_ignores_a_sound_server_that_failed_even_if_it_printed_a_speak
                 self.cmds.append(cmd)
                 return 1, WPCTL_USB_DEFAULT
             return super().run(cmd, timeout)
-    assert doctor.fix_sound(Failing(), tries=1, sleep=lambda s: None) == ["no USB speaker found"]
+    assert doctor.fix_sound(Failing(), tries=1, sleep=lambda s: None) == ["no speaker found"]
 
 
 def test_sound_with_no_default_at_all_says_none():
     no_default = WPCTL_USB_DEFAULT.replace("│  *   53.", "│      53.")
-    assert check(Pi(wpctl=(0, no_default)), "sound") == ("warn", "the default sound output is not the USB speaker (none)", "wpctl set-default 53")
+    assert check(Pi(wpctl=(0, no_default)), "sound") == ("warn", "the default sound output is not the speaker (none)", "wpctl set-default 53")
 
 
 def test_the_report_has_a_blank_line_before_its_verdict_and_fixes_only_under_problems():
@@ -659,10 +659,10 @@ class Inspecting(Sound):
 def test_a_usb_speaker_known_only_by_its_product_name_is_found_by_asking_what_it_is():
     usb_node = 'id 61\n  node.name = "alsa_output.usb-Pebbles_Audio-00.analog-stereo"\n'
     h = Inspecting({"61": usb_node}, status=PEBBLES)
-    assert doctor.find_usb(h, doctor._sinks(PEBBLES)) == (False, "61", "Pebbles Analog Stereo")
+    assert doctor.find_speaker(h, doctor._sinks(PEBBLES)) == (False, "61", "Pebbles Analog Stereo")
     assert ["wpctl", "inspect", "48"] not in h.cmds                  # the built-in HDMI output is never asked about
-    assert doctor.find_usb(Inspecting({"61": 'device.bus = "usb"'}, status=PEBBLES), doctor._sinks(PEBBLES))[1] == "61"
-    assert doctor.find_usb(Inspecting({}, status=PEBBLES), doctor._sinks(PEBBLES)) is None       # not USB: not the speaker
+    assert doctor.find_speaker(Inspecting({"61": 'device.bus = "usb"'}, status=PEBBLES), doctor._sinks(PEBBLES))[1] == "61"
+    assert doctor.find_speaker(Inspecting({}, status=PEBBLES), doctor._sinks(PEBBLES)) is None       # not USB: not the speaker
 
 
 def test_that_speaker_becomes_the_default_and_the_doctor_agrees():
@@ -673,7 +673,7 @@ def test_that_speaker_becomes_the_default_and_the_doctor_agrees():
     pi = Pi(wpctl=(0, PEBBLES))
     pi_run = pi.run
     pi.run = lambda cmd, timeout=10: (0, usb_node) if cmd[:2] == ["wpctl", "inspect"] else pi_run(cmd, timeout)
-    assert check(pi, "sound") == ("warn", "the default sound output is not the USB speaker (Built-in Audio Digital Stereo (HDMI))",
+    assert check(pi, "sound") == ("warn", "the default sound output is not the speaker (Built-in Audio Digital Stereo (HDMI))",
                                   "wpctl set-default 61")
 
 
@@ -715,7 +715,7 @@ def test_fix_sound_reads_back_the_default_and_tries_again_when_a_login_policy_pu
 def test_the_fix_sound_flag_exits_nonzero_when_it_could_not_do_it(monkeypatch):
     monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
     out = io.StringIO()
-    assert doctor.main(["--fix-sound"], Sound(appears_after=999), out) == 1 and "no USB speaker found" in out.getvalue()
+    assert doctor.main(["--fix-sound"], Sound(appears_after=999), out) == 1 and "no speaker found" in out.getvalue()
     assert doctor.main(["--fix-sound"], Sound(status=WPCTL_HDMI_DEFAULT, sticks=False), io.StringIO()) == 1
     assert doctor.main(["--fix-sound"], Sound(), io.StringIO()) == 0
     assert doctor.main(["--fix-sound"], Sound(status=WPCTL_HDMI_DEFAULT), io.StringIO()) == 0
@@ -736,4 +736,4 @@ VIDEO_TOO = WPCTL_HDMI_DEFAULT.replace("Video\n ├─ Devices:\n", """Video
 def test_only_audio_outputs_count_as_sound_outputs():
     assert "Video" in VIDEO_TOO and "USB Video Output" in VIDEO_TOO
     assert [n for _, _, n in doctor._sinks(VIDEO_TOO)] == ["Built-in Audio Digital Stereo (HDMI)", "USB PnP Sound Device Analog Stereo"]
-    assert doctor.find_usb(Pi(), doctor._sinks(VIDEO_TOO))[1] == "53"
+    assert doctor.find_speaker(Pi(), doctor._sinks(VIDEO_TOO))[1] == "53"

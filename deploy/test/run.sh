@@ -95,6 +95,12 @@ assert set(got) == {"server", "setup", "screen", "display", "touch", "sound", "c
 PY
 ok "skywave-doctor reports the container the way it should"
 
+# no Bluetooth speaker is paired yet: the speaker tool says so, finds nothing to pair, and the doctor has no bluetooth line
+has "No Bluetooth speaker is remembered" xu skywave-speaker status || fail "skywave-speaker status did not run"
+has "pairing mode" xu skywave-speaker pair || fail "skywave-speaker pair did not say to use pairing mode when it finds nothing"
+x test -x /usr/local/bin/skywave-speaker || fail "no skywave-speaker on the path"
+ok "skywave-speaker runs from the installed app and finds nothing to pair in a container"
+
 # a second run changes nothing that matters, keeps lines the login already had, and works with no internet
 xu sh -c 'echo "echo mine" >> ~/.config/labwc/autostart'
 x "${INSTALL[@]}" >"$LOGS"/install2.log 2>&1 || { tail -30 "$LOGS"/install2.log; fail "the second run stopped"; }
@@ -117,8 +123,8 @@ ok "a second kiosk is turned away while one runs"
 x sh -c 'pkill -9 -f "[c]hromium/chromium"'
 sleep 2
 kiosk_up || fail "the kiosk did not come back after Chromium was killed"
-is Normal x sh -c "python3 -c 'import json;print(json.load(open(\"/home/pi/.skywave/chromium/Default/Preferences\"))[\"profile\"][\"exit_type\"])'" || fail "the profile was left marked as crashed"
-ok "the kiosk came back after Chromium was killed, with the profile marked clean"
+x grep -q "kiosk: removed SingletonLock" /home/pi/.skywave/session.log || fail "the killed browser's stale profile lock was not cleaned up before the restart"
+ok "the kiosk came back after Chromium was killed, and its stale profile lock was cleared first"
 
 # a damaged bundle is refused before anything changes
 x sh -c 'rm -rf /bad && cp -r /skywave-bundle /bad && echo junk >> /bad/data/zcta.txt'

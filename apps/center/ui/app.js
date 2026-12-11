@@ -465,10 +465,16 @@ function hush() {                          // silenced: stop the notes already o
   PLAYING = []; soundEnds = 0;
 }
 const soundLength = name => Math.max(...(SOUNDS[name] || SOUNDS.chimes).map(([t, len]) => t + len));
-let audio = null, soundEnds = 0, lastSound = 0, ringSince = 0, ringing = "", PLAYING = [];
+let audio = null, audioBorn = 0, soundEnds = 0, lastSound = 0, ringSince = 0, ringing = "", PLAYING = [];
+/* A sound output that came up after the browser opened its audio (a Bluetooth speaker that was switched on later) is
+   only used by audio opened afterwards. So the first sound after a quiet spell (a new alarm) opens a fresh one. */
+function freshAudio() {          // also every three minutes during a long alarm: a speaker that came up mid-glow gets the sound
+  if (audio && (Date.now() - lastSound > 120000 || Date.now() - audioBorn > 180000)) { try { audio.close(); } catch (e) {} audio = null; }
+}
 function playSound(name, vol, preview = false) {   // a preview isn't the alarm: the alarm's hush leaves it be
   try {
-    audio = audio || new AudioContext();
+    if (!preview) freshAudio();
+    if (!audio) { audio = new AudioContext(); audioBorn = Date.now(); }
     if (audio.state === "suspended") audio.resume();
     const t0 = audio.currentTime + .02;
     for (const [at, len, hz, toHz, wave] of SOUNDS[name] || SOUNDS.chimes) {

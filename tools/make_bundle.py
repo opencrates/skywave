@@ -174,6 +174,8 @@ START_HERE = """Skywave: loading a Raspberry Pi
    then:                                    sudo bash /boot/firmware/skywave-bundle/install.sh
    (or open a terminal on the Pi's own screen and type the second line there).
 4. The Pi restarts into Command Center. Type the ZIP code on the screen, then run:   skywave-doctor
+5. A Bluetooth speaker: switch it on in pairing mode, then   skywave-speaker pair   (add --name WORDS if it lists
+   several devices), then   skywave-doctor --beep   to hear it, and   skywave-doctor --alarm-test   to hear the real alarm.
 
 Needs the internet once, for Chromium. Everything else is in this folder.
 """

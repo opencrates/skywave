@@ -1,0 +1,31 @@
+#!/bin/sh
+# What the touchscreen's desktop session runs at login (the installer puts one line in ~/.config/labwc/autostart).
+# It sets the speaker right, then keeps the kiosk running: if the browser ever exits, it comes back in three seconds.
+set -u
+HERE=$(cd -- "$(dirname -- "$0")" && pwd)   # as written, through /opt/skywave/current: an update that removes the old release folder must not strand this loop
+VENV="$HERE/../../../venv/bin/python"       # the installer's Python, with Skyfield and PyYAML
+if [ -x "$VENV" ]; then PYTHON="${SKYWAVE_PYTHON:-$VENV}"; else PYTHON="${SKYWAVE_PYTHON:-python3}"; fi
+export PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}"
+LOG="${SKYWAVE_DATA:-$HOME/.skywave}/session.log"
+mkdir -p "$(dirname "$LOG")"
+PROFILE="${SKYWAVE_DATA:-$HOME/.skywave}/chromium"
+# keep the log from filling the memory card
+if [ "$(wc -c <"$LOG" 2>/dev/null || echo 0)" -gt 1000000 ]; then tail -c 200000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi
+( "$PYTHON" -m skywave_center.doctor --fix-sound >>"$LOG" 2>&1 ) &
+quick=0
+while :; do
+  began=$(date +%s)
+  "$HERE/skywave-kiosk" >>"$LOG" 2>&1
+  code=$?
+  if [ "$code" -eq 75 ]; then sleep 30; continue; fi            # another kiosk is already running: leave it be
+  if [ "$code" -eq 127 ] || [ "$code" -eq 126 ]; then echo "session: the launcher is not there (code $code); waiting" >>"$LOG"; sleep 10; continue; fi
+  echo "session: the kiosk exited ($code); starting it again" >>"$LOG"
+  if [ $(( $(date +%s) - began )) -lt 60 ]; then quick=$((quick + 1)); else quick=0; fi
+  if [ "$quick" -ge 5 ]; then      # five quick exits in a row: the browser's own files are probably damaged
+    echo "session: setting the browser profile aside and starting a fresh one" >>"$LOG"
+    reset="rm -rf '$PROFILE.bad'; mv '$PROFILE' '$PROFILE.bad' 2>/dev/null"
+    if command -v flock >/dev/null 2>&1; then flock -w 20 "${SKYWAVE_DATA:-$HOME/.skywave}/kiosk.lock" sh -c "$reset"; else sh -c "$reset"; fi
+    quick=0
+  fi
+  sleep 3
+done

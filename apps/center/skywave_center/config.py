@@ -67,6 +67,7 @@ RULES = {   # what a usable value looks like; anything else falls back to the de
     "outside_times": lambda v: isinstance(v, list) and all(isinstance(t, str) and HHMM.match(t) for t in v),
     "runs": lambda v: v in ("cold", "normal", "warm"),
     "share": lambda v: isinstance(v, dict) and all(isinstance(x, bool) for x in v.values()),
+    "flip_screen": lambda v: isinstance(v, bool),
     "pin": lambda v: isinstance(v, str) and bool(re.fullmatch(r"([0-9a-f]{32}\$[0-9a-f]{64})?", v)),
 }
 
@@ -109,6 +110,7 @@ class Settings:
     runs: str = "normal"                # "cold", "normal" or "warm": shifts the gear-up thresholds
     share: dict = field(default_factory=lambda: {"adsb": False, "cwop": False, "sondehub": False, "wsprnet": False})
     pin: str = ""                       # the grown-up PIN, salted and hashed (setup.py); empty until setup sets one
+    flip_screen: bool = False           # the panel is mounted the other way up: the touchscreen turns its picture half a turn
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":

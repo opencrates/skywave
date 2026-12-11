@@ -447,9 +447,61 @@ def test_the_screens_files_are_checked_for_a_newer_copy_each_time(srv):
     r = c.getresponse(); r.read()
     assert r.status == 200 and r.getheader("Cache-Control") == "no-cache"
     c.request("GET", "/app.js", headers={"If-Modified-Since": r.getheader("Last-Modified")})
-    r2 = c.getresponse(); r2.read()
-    assert r2.status == 304                                       # unchanged: a quick "you have it"
+    r2 = c.getresponse(); body2 = r2.read()
+    assert r2.status == 200 and len(body2) > 10_000 and r2.getheader("Cache-Control") == "no-cache"   # never "not modified": see send_head
     c.request("GET", "/api/status")
     r3 = c.getresponse(); r3.read()
     assert r3.getheader("Cache-Control") == "no-store"            # answers are never kept at all
     c.close()
+
+
+# ---- which way up the picture is (the Touch Display 2 is a portrait panel; a case can mount it either way up) ----
+
+def post_json(addr, path, body):
+    return request(addr, "POST", path, body=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+
+
+def test_the_screen_can_be_turned_around_without_a_pin_and_status_says_so(srv):
+    server.demo_reset()
+    assert json.loads(request(srv, "GET", "/api/status")[2])["flip_screen"] is False
+    code, _, body = post_json(srv, "/api/screen", {"flip": True})
+    assert code == 200 and json.loads(body) == {"flip_screen": True}
+    assert json.loads(request(srv, "GET", "/api/status")[2])["flip_screen"] is True
+    assert post_json(srv, "/api/screen", {"flip": False})[0] == 200
+    assert json.loads(request(srv, "GET", "/api/status")[2])["flip_screen"] is False
+
+
+@pytest.mark.parametrize("bad", [{"flip": "yes"}, {"flip": 1}, {"flip": None}, {}, [True], "true"])
+def test_a_screen_turn_must_be_a_true_or_false(srv, bad):
+    server.demo_reset()
+    assert post_json(srv, "/api/screen", bad)[0] == 400
+    assert json.loads(request(srv, "GET", "/api/status")[2])["flip_screen"] is False
+
+
+def test_turning_the_screen_changes_nothing_else(srv):
+    server.demo_reset()
+    before = server.settings()
+    post_json(srv, "/api/screen", {"flip": True})
+    after = server.settings()
+    after.flip_screen = False
+    assert after == before
+
+
+def test_turning_the_screen_is_kept_on_the_device(tmp_path, monkeypatch):
+    monkeypatch.setattr(feeds, "demo", lambda: False)
+    monkeypatch.setattr("skywave_center.config.DATA_DIR", tmp_path)
+    s = server.settings()
+    s.flip_screen = True
+    server.save_settings(s)
+    assert server.settings().flip_screen is True and (tmp_path / "settings.json").exists()
+
+
+def test_a_browser_that_asks_if_a_file_changed_always_gets_the_whole_file(srv):
+    """Files carry their commit's date, so a date comparison could wrongly say "not modified" after an update."""
+    plain = request(srv, "GET", "/app.js")
+    assert plain[0] == 200 and len(plain[2]) > 10_000
+    far_future = {"If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT"}
+    asked = request(srv, "GET", "/app.js", headers=far_future)
+    assert asked[0] == 200 and asked[2] == plain[2]
+    assert request(srv, "GET", "/style.css", headers=far_future)[0] == 200
+    assert request(srv, "GET", "/api/status", headers=far_future)[0] == 200

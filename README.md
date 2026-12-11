@@ -52,6 +52,12 @@ Prices quoted more than 60 days ago are warnings.
 Feature status moves `planned -> built -> bench-tested -> family-tested`. A guide moves `not-written -> draft -> ready`
 once every step has a family's "this worked".
 
+## Install it on a Pi
+
+`docs/installing.md` has the steps, what goes where, and how it is tested. In short: Raspberry Pi OS (64-bit, with the
+desktop) on the card, the `skywave-bundle` folder from `tools/make_bundle.py` copied onto it, then
+`sudo bash install.sh` and `skywave-doctor`.
+
 ## Work on it
 
 ```bash
@@ -112,7 +118,8 @@ words that must never be published in a git-ignored `.private-words` file (one p
 
 ## License
 
-The software (the Command Center app, tools and tests) is MIT-licensed: see `LICENSE`. The kit content (parts
+The software (the Command Center app, tools and tests) is MIT-licensed: see `LICENSE`. The three fonts in
+`apps/center/ui/fonts` (Chakra Petch, JetBrains Mono, Nunito) keep their own SIL Open Font License, copied beside them. The kit content (parts
 lists, missions, guide steps, page templates, docs, and the site and mission books built from them) is CC BY-SA
 4.0: see `LICENSE-content`.
 

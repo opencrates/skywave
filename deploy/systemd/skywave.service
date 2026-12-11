@@ -1,0 +1,24 @@
+# Command Center's server. The installer fills in @USER@, @ROOT@ and @DATA@ and puts this in /etc/systemd/system.
+# It runs as the touchscreen's login so that it can read the USB stick the desktop mounts for logbook backups.
+[Unit]
+Description=Skywave Command Center
+# No wait for the network or the clock: Command Center works from what it saved, and the alarm must not wait for Wi-Fi.
+After=local-fs.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@/current/apps/center
+Environment=SKYWAVE_DATA=@DATA@
+Environment=SKYWAVE_PORT=8080
+Environment=PYTHONPATH=@ROOT@/current/apps/center
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/current/venv/bin/python -m skywave_center.server
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

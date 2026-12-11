@@ -248,7 +248,7 @@ def check(kit, err, warn) -> dict:
             err(f"{m['_file']}: icon should be a plain icon name (letters, digits, dashes)")
 
     # the kiosk that runs the touchscreen must let the alarm make sound with nobody touching the screen
-    for f in sorted((root / "apps").rglob("*")):
+    for f in sorted(p for d in ("apps", "deploy/systemd") for p in (root / d).rglob("*")):    # missing folders give nothing
         if not f.is_file() or f.suffix in (".md", ".txt", ".py", ".js", ".css", ".html", ".json"):
             continue
         try:

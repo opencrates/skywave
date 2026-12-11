@@ -23,7 +23,9 @@ async function problems(page) {
     const $ = id => document.getElementById(id);
     const layer = [$("form"), $("pop")].find(x => x && !x.hidden) || document.querySelector(".screen:not([hidden])");
     const stage = $("stage").getBoundingClientRect();
-    const buttons = [...layer.querySelectorAll("button, input, select, textarea, a[href], [role=button]")].filter(shown);
+    // a button scrolled out of sight inside a scrolling list is not sticking out: a finger scrolls to it
+    const scrolledAway = b => { for (let a = b.parentElement; a && a !== layer; a = a.parentElement) if (scrolls(a) && !within(b.getBoundingClientRect(), a.getBoundingClientRect())) return true; return false; };
+    const buttons = [...layer.querySelectorAll("button, input, select, textarea, a[href], [role=button]")].filter(shown).filter(b => !scrolledAway(b));
 
     for (const b of buttons) {
       const r = b.getBoundingClientRect();

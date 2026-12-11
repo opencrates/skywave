@@ -384,3 +384,73 @@ test.describe("server guard", () => {
     expect(r.status()).toBe(403);
   });
 });
+
+
+// The Touch Display 2 is a portrait panel (720x1280). Command Center stands its landscape picture upright on it,
+// and a grown-up can turn it half way round for a panel mounted the other way up.
+test.describe("the portrait panel", () => {
+  test.use({ viewport: { width: 720, height: 1280 }, hasTouch: true });
+
+  const box = (page, sel) => page.locator(sel).boundingBox();
+  const stageAt = (page, x, y) => page.evaluate(([x, y]) => toStage(x, y), [x, y]);
+
+  test("the picture fills the panel, turned a quarter so its top edge is on the right", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#featureBig")).toHaveText(/^Moon/);
+    const st = await box(page, "#stage"), bar = await box(page, "#home .bar");
+    expect([st.x, st.y, st.width, st.height].map(Math.round)).toEqual([0, 0, 720, 1280]);
+    expect(bar.x + bar.width, "the top bar runs down the right-hand edge").toBeGreaterThan(690);
+    expect(bar.height).toBeGreaterThan(bar.width * 5);
+    expect((await box(page, "#clock")).y, "the clock, first on the bar, is at the top of the panel").toBeLessThan(40);
+  });
+
+  test("a screen position maps back to the stage, both ways up", async ({ page }) => {
+    await page.goto("/");
+    const near = (got, want) => { expect(got.x).toBeCloseTo(want[0], 0); expect(got.y).toBeCloseTo(want[1], 0); };
+    near(await stageAt(page, 720, 0), [0, 0]);              // the stage's top-left corner is the panel's top-right
+    near(await stageAt(page, 720, 1280), [1280, 0]);        // its top-right corner is the panel's bottom-right
+    near(await stageAt(page, 0, 1280), [1280, 720]);
+    near(await stageAt(page, 360, 640), [640, 360]);
+    await page.evaluate(() => setFlip(true));
+    near(await stageAt(page, 0, 1280), [0, 0]);              // half way round: the top-left corner is the bottom-left
+    near(await stageAt(page, 720, 0), [1280, 720]);
+    near(await stageAt(page, 360, 640), [640, 360]);
+  });
+
+  test("a tap lands on what is drawn there, both ways up", async ({ page }) => {
+    await page.goto("/");
+    for (const flip of [false, true]) {
+      await page.evaluate(f => setFlip(f), flip);
+      const b = await box(page, "#feature");
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(page.locator("#sky")).toBeVisible();
+      const back = await box(page, "#sky .back");
+      await page.touchscreen.tap(back.x + back.width / 2, back.y + back.height / 2);
+      await expect(page.locator("#home")).toBeVisible();
+    }
+  });
+
+  test("dragging the alarm wheel up the picture moves it forward, in both turns", async ({ page }) => {
+    await page.goto("/#alarmset");
+    await expect(page.locator("#alarmset")).toBeVisible();
+    const hour = () => page.locator("#alHour").getAttribute("aria-valuenow").then(Number);
+    // where a point on the 1280x720 stage is on the panel
+    const onPanel = (x, y) => page.evaluate(([x, y]) => {
+      const a = FIT.rot * Math.PI / 180;
+      return { x: FIT.tx + FIT.s * (x * Math.cos(a) - y * Math.sin(a)), y: FIT.ty + FIT.s * (x * Math.sin(a) + y * Math.cos(a)) };
+    }, [x, y]);
+    for (const flip of [false, true]) {
+      await page.evaluate(f => setFlip(f), flip);
+      const b = await page.locator("#alHour").evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const c = await page.evaluate(([x, y]) => toStage(x, y), b);
+      const before = await hour();
+      const from = await onPanel(c.x, c.y), to = await onPanel(c.x, c.y - 192);      // two numbers' worth up the stage
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10);
+      for (let i = 0; i < 6; i++) { await page.mouse.move(to.x, to.y); await page.waitForTimeout(40); }     // let go slowly: no flick
+      await page.mouse.up();
+      await expect.poll(async () => ((await hour()) - before + 12) % 12, `flip=${flip}`).toBe(2);
+    }
+  });
+});

@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Try the whole installer on a stand-in for Raspberry Pi OS: Debian 13 "trixie" for arm64, with systemd.
+# It proves the files, the service, the kiosk start-up, upgrades, rollback and a clean second run. It cannot prove the
+# screen, touch or speaker; those are checked on the real Pi with skywave-doctor.
+#
+#   deploy/test/run.sh            builds the bundle (tools/make_bundle.py) and runs everything below
+#   deploy/test/run.sh --keep     leave the container running afterwards (docker exec -it skywave-it bash)
+#   deploy/test/run.sh --allow-untracked   (build the bundle from files git does not track yet)
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+KEEP=0 BUILD_ARGS=()
+for a in "$@"; do case "$a" in --keep) KEEP=1 ;; --allow-untracked) BUILD_ARGS+=(--allow-untracked) ;; *) echo "unknown option $a" >&2; exit 2 ;; esac; done
+NAME=skywave-it
+PLATFORM=linux/arm64                        # the Pi's own kind of CPU, even on an Intel Mac or an x86 CI machine
+fail() { echo "FAIL: $*" >&2; [ "$KEEP" -eq 1 ] || docker rm -f "$NAME" >/dev/null 2>&1; exit 1; }
+ok()   { echo "ok: $*"; }
+LOGS="$(mktemp -d)"
+
+uv run python tools/make_bundle.py --out dist/skywave-bundle "${BUILD_ARGS[@]}"
+docker build -q --platform "$PLATFORM" -t skywave-trixie-test deploy/test >/dev/null
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker run -d --platform "$PLATFORM" --name "$NAME" --privileged --cgroupns=host --tmpfs /run --tmpfs /tmp \
+  -v /sys/fs/cgroup:/sys/fs/cgroup:rw skywave-trixie-test >/dev/null
+docker cp dist/skywave-bundle "$NAME":/skywave-bundle
+for _ in $(seq 1 60); do
+  state="$(docker exec "$NAME" systemctl is-system-running 2>/dev/null || true)"
+  case "$state" in running|degraded) break ;; esac; sleep 1
+done
+ok "systemd is up ($state)"
+
+x() { docker exec "$NAME" "$@"; }
+xu() { docker exec -u pi "$NAME" "$@"; }
+# has <text> <command...>: true when the command prints the text.  is <text> <command...>: prints exactly the text.
+has() { local want="$1" got; shift; got="$("$@" 2>&1 || true)"; [[ "$got" == *"$want"* ]]; }
+is()  { local want="$1" got; shift; got="$("$@" 2>&1 || true)"; [ "$got" = "$want" ]; }
+INSTALL=(bash /skywave-bundle/install.sh --not-a-pi --no-reboot --user pi)
+STATUS_URL=http://127.0.0.1:8080/api/status
+current() { x readlink -f /opt/skywave/current; }
+healthy() { has '"ok": true' x curl -fsS "$STATUS_URL"; }
+# a bundle with another version name: the same app, its tarball renamed, its checksums made again
+variant() {   # variant <folder> <version>
+  x sh -c "rm -rf '$1' && cp -r /skywave-bundle '$1' && mv '$1'/release/skywave-*.tar.gz '$1/release/skywave-$2.tar.gz' \
+    && cd '$1' && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS"
+}
+
+broken_variant() {   # broken_variant <folder> <version>: the app with a server that exits at once
+  x sh -c "rm -rf '$1' /b3work && mkdir /b3work && cp -r /skywave-bundle '$1' && tar -xzf '$1'/release/skywave-*.tar.gz -C /b3work \
+    && sed -i '1i raise SystemExit(1)' /b3work/apps/center/skywave_center/server.py && rm '$1'/release/*.tar.gz \
+    && tar -czf '$1/release/skywave-$2.tar.gz' -C /b3work . \
+    && cd '$1' && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS"
+}
+
+# a system-wide labwc autostart like Raspberry Pi OS's, to see that ours adds to it instead of replacing it
+x sh -c 'mkdir -p /etc/xdg/labwc && echo "touch /tmp/system-autostart-ran" > /etc/xdg/labwc/autostart'
+
+# a very first install whose release cannot start: it says so and stops (nothing earlier to go back to), and the
+# next install of a good release repairs it
+broken_variant /b0 0.0.0-bad
+if x bash /b0/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b0.log 2>&1; then fail "a first install that cannot start was accepted"; fi
+grep -q "did not start" "$LOGS"/b0.log || fail "the first-install failure message is missing"
+grep -q "going back to the one that worked" "$LOGS"/b0.log && fail "a first install claimed to go back to something"
+ok "a first install of a release that cannot start fails plainly, with no made-up rollback"
+
+x "${INSTALL[@]}" >"$LOGS"/install.log 2>&1 || { tail -30 "$LOGS"/install.log; fail "the installer stopped"; }
+x test ! -d /opt/skywave/releases/0.0.0-bad || true
+ok "installer finished (and repaired the failed first install)"
+is enabled x systemctl is-enabled skywave          || fail "service not enabled"
+is active x systemctl is-active skywave            || fail "service not running"
+healthy                                            || fail "server does not answer"
+ok "the service is enabled, running and answering"
+x test -L /opt/skywave/current || fail "no current link"
+is 700 x stat -c %a /home/pi/.skywave              || fail "data folder is not private"
+x test -s /home/pi/.skywave/skyfield/de421.bsp -a -s /home/pi/.skywave/zcta.txt || fail "data files missing"
+x grep -q 'skywave-session' /home/pi/.config/labwc/autostart || fail "no kiosk autostart"
+is pi:pi x stat -c %U:%G /home/pi/.config/labwc/autostart || fail "the autostart file is not the login's own"
+x test -x /usr/local/bin/skywave-doctor || fail "no skywave-doctor on the path"
+ok "release, private data folder, data files, kiosk autostart and skywave-doctor are in place"
+
+# the installed app does real work from the bundled data: set up with a ZIP code, then work out the sky
+has '"configured"' x curl -fsS -X POST -H 'Content-Type: application/json' \
+  -d '{"zip":"64105","timezone":"America/Chicago","outside_times":["07:30"],"runs":"normal","pin":"2468"}' http://127.0.0.1:8080/api/setup \
+  || fail "setup with a ZIP code did not work (is the ZIP table intact?)"
+has '"illumination"' x curl -fsS http://127.0.0.1:8080/api/sky || fail "the sky was not worked out (is the ephemeris intact?)"
+ok "setup found a ZIP code in the bundled table, and the sky came out of the bundled ephemeris"
+
+# the doctor runs on the installed app, and what it says is right for a container: the server and setup are fine,
+# there is no screen, touch, speaker or Pi power chip to find
+xu skywave-doctor --json >"$LOGS"/doctor.json || true
+python3 - "$LOGS"/doctor.json <<'PY' || fail "the doctor's answers are not what a container should give"
+import json, sys
+got = {c["name"]: c["status"] for c in json.load(open(sys.argv[1]))}
+assert got["server"] == "ok" and got["setup"] == "ok" and got["room"] == "ok", got
+assert got["display"] == "warn" and got["touch"] == "warn" and got["power"] == "warn", got
+assert set(got) == {"server", "setup", "screen", "display", "touch", "sound", "clock", "internet", "power", "heat", "room"}, got
+PY
+ok "skywave-doctor reports the container the way it should"
+
+# a second run changes nothing that matters, keeps lines the login already had, and works with no internet
+xu sh -c 'echo "echo mine" >> ~/.config/labwc/autostart'
+x "${INSTALL[@]}" >"$LOGS"/install2.log 2>&1 || { tail -30 "$LOGS"/install2.log; fail "the second run stopped"; }
+healthy || fail "server down after the second run"
+is 1 x sh -c 'grep -c skywave-session /home/pi/.config/labwc/autostart' || fail "the autostart line was doubled or lost"
+x grep -qx 'echo mine' /home/pi/.config/labwc/autostart || fail "a line the login already had was lost"
+grep -q "skipping the package step" "$LOGS"/install2.log || fail "the second run went to the internet for packages"
+ok "a second install run is harmless, keeps the login's own autostart lines, and skips packages already there"
+
+# the desktop session (labwc started the way Raspberry Pi OS does, with -m) runs the system autostart AND ours,
+# and starts the kiosk; the browser is killed without warning and comes back with a clean profile
+xu sh -c 'mkdir -p /tmp/xdg && chmod 700 /tmp/xdg'
+docker exec -u pi -d "$NAME" sh -c 'XDG_RUNTIME_DIR=/tmp/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 labwc -m >/tmp/labwc.log 2>&1'
+kiosk_up() { for _ in $(seq 1 60); do has "browser is running and can ring the alarm" docker exec -u pi "$NAME" skywave-doctor && return 0; sleep 1; done; return 1; }
+kiosk_up || fail "the kiosk did not start from the autostart file"
+x test -e /tmp/system-autostart-ran || fail "the desktop's own autostart did not run beside ours"
+ok "labwc -m ran the system autostart and ours; the doctor sees Chromium running with the alarm-sound flag"
+has "code=75" docker exec -u pi "$NAME" sh -c 'skywave-kiosk; echo code=$?' || fail "a second kiosk was not turned away"
+ok "a second kiosk is turned away while one runs"
+x sh -c 'pkill -9 -f "[c]hromium/chromium"'
+sleep 2
+kiosk_up || fail "the kiosk did not come back after Chromium was killed"
+is Normal x sh -c "python3 -c 'import json;print(json.load(open(\"/home/pi/.skywave/chromium/Default/Preferences\"))[\"profile\"][\"exit_type\"])'" || fail "the profile was left marked as crashed"
+ok "the kiosk came back after Chromium was killed, with the profile marked clean"
+
+# a damaged bundle is refused before anything changes
+x sh -c 'rm -rf /bad && cp -r /skywave-bundle /bad && echo junk >> /bad/data/zcta.txt'
+if x bash /bad/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/bad.log 2>&1; then fail "a damaged bundle was accepted"; fi
+grep -q "damaged or missing" "$LOGS"/bad.log || fail "the damaged-bundle message is missing"
+# a bundle with a stray tarball or wheel (two bundles merged on the card) is refused too
+x sh -c 'rm -rf /merged && cp -r /skywave-bundle /merged && cp /merged/release/skywave-*.tar.gz /merged/release/skywave-0.0.0-old.tar.gz'
+if x bash /merged/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/merged.log 2>&1; then fail "a merged bundle was accepted"; fi
+grep -q "exactly one release" "$LOGS"/merged.log || fail "the merged-bundle message is missing"
+x sh -c 'rm -rf /stray && cp -r /skywave-bundle /stray && echo x > /stray/wheels/stray-1-py3-none-any.whl'
+if x bash /stray/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/stray.log 2>&1; then fail "a stray wheel was accepted"; fi
+grep -q "not in SHA256SUMS" "$LOGS"/stray.log || fail "the stray-file message is missing"
+ok "a damaged bundle, a merged one and one with a stray wheel are all refused before anything changes"
+
+# upgrades: a new version is installed beside the old; the third install removes the oldest; a release that will not
+# start is rolled back to the one that worked, and the service stays up
+V1="$(current)"
+variant /b2 0.0.2-test; x bash /b2/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b2.log 2>&1 || fail "installing a second version failed"
+V2="$(current)"; [ "$V1" != "$V2" ] || fail "a new version did not become current"
+x test -d "$V1" || fail "the previous release was not kept"
+healthy || fail "server down after an upgrade"
+variant /b4 0.0.4-test; x bash /b4/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b4.log 2>&1 || fail "installing a third version failed"
+V4="$(current)"
+x test ! -d "$V1" || fail "the oldest release was not removed"
+x test -d "$V2" -a -d "$V4" || fail "the last two releases were not kept"
+ok "upgrades keep the last two releases and remove the older"
+broken_variant /b3 0.0.3-bad
+if x bash /b3/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b3.log 2>&1; then fail "a release that cannot start was accepted"; fi
+[ "$(current)" = "$V4" ] || fail "the broken release was left live (current is $(current))"
+healthy || fail "the service is down after a failed upgrade"
+grep -q "going back to the one that worked" "$LOGS"/b3.log || fail "the rollback message is missing"
+ok "a release that will not start is rolled back, and the service keeps running"
+
+# a build with the same name but different contents is not skipped
+x sh -c 'rm -rf /b5 && cp -r /b4 /b5 && mkdir /b5work && tar -xzf /b5/release/skywave-0.0.4-test.tar.gz -C /b5work && echo "# newer" >> /b5work/apps/center/skywave_center/clock.py \
+  && tar -czf /b5/release/skywave-0.0.4-test.tar.gz -C /b5work . && cd /b5 && find . -type f ! -name SHA256SUMS | sed "s|^\./||" | sort | xargs sha256sum > SHA256SUMS'
+x bash /b5/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b5.log 2>&1 || fail "reinstalling a changed build of the same version failed"
+x grep -q "# newer" /opt/skywave/current/apps/center/skywave_center/clock.py || fail "a changed build with the same name was skipped"
+ok "a changed build under an old name is installed, not skipped"
+
+# uninstall leaves the family's data and anything else in the autostart file
+x bash /skywave-bundle/install.sh --not-a-pi --user pi --uninstall >/dev/null 2>&1 || fail "uninstall failed"
+x test ! -e /opt/skywave -a -s /home/pi/.skywave/zcta.txt || fail "uninstall removed the wrong things"
+x grep -qx 'echo mine' /home/pi/.config/labwc/autostart || fail "uninstall removed a line that was not ours"
+x grep -q skywave-session /home/pi/.config/labwc/autostart && fail "uninstall left our line behind"
+ok "uninstall removes the program and our line, and keeps the data and the login's own lines"
+
+[ "$KEEP" -eq 1 ] || docker rm -f "$NAME" >/dev/null
+echo "all installer checks passed"

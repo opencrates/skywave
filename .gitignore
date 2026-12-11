@@ -11,3 +11,4 @@ playwright-report/
 .coverage
 htmlcov/
 .private-words
+/dist/

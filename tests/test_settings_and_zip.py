@@ -119,6 +119,8 @@ def test_save_leaves_no_temp_file(tmp_path):
     ({"runs": "freezing"}, "runs", "normal"),
     ({"lat": "39.1", "lon": -94.6}, "lat", None),
     ({"lat": 39.1, "lon": 500}, "lat", None),
+    ({"flip_screen": "yes"}, "flip_screen", False),
+    ({"flip_screen": 1}, "flip_screen", False),
     ({"share": {"adsb": "true"}}, "share", {"adsb": False, "cwop": False, "sondehub": False, "wsprnet": False}),
 ])
 def test_one_bad_value_falls_back_to_its_default(tmp_path, bad, field, default):
@@ -135,7 +137,8 @@ def test_one_bad_value_falls_back_to_its_default(tmp_path, bad, field, default):
 def test_good_values_survive_cleaning(tmp_path):
     p = tmp_path / "s.json"
     good = Settings(zip="99701", lat=64.84, lon=-147.72, timezone="America/Anchorage", runs="warm",
-                    alarms=[Alarm(enabled=False, time="23:59", days=["sat", "sun"], glow_minutes=0, sound="morse")], outside_times=["00:00"])
+                    alarms=[Alarm(enabled=False, time="23:59", days=["sat", "sun"], glow_minutes=0, sound="morse")], outside_times=["00:00"],
+                    flip_screen=True)
     good.save(p)
     assert Settings.load(p) == good
 

@@ -15,10 +15,24 @@ const fmtTime = iso => new Date(iso).toLocaleTimeString("en-US", { hour: "numeri
 const fmtDay = iso => new Date(iso).toLocaleDateString("en-US", { weekday: "short", timeZone: tz.zone });
 const fmtDate = ymd => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
 
-/* ---- fit the 1280x720 stage to whatever window it is in ---- */
+/* ---- fit the 1280x720 stage to whatever window it is in ----
+   The Touch Display 2 is a portrait panel (720x1280). In a window that is taller than wide the stage turns a
+   quarter turn to stand upright on it, and "Turn screen around" (a grown-up setting, kept on the device) adds a
+   half turn for a panel mounted the other way up. The browser maps touches through the turn by itself; code that
+   reads raw pointer positions uses toStage() below. */
+let FLIP = false; try { FLIP = localStorage.getItem("flip") === "1"; } catch (e) {}      // the last answer, so the first paint is right
+const FIT = { s: 1, tx: 0, ty: 0, rot: 0 };
 function fit() {               // scaled from its top-left corner and placed in the middle: never cut off at any size
-  const s = Math.min(innerWidth / 1280, innerHeight / 720), st = $("stage").style;
-  st.transform = `scale(${s})`; st.left = `${(innerWidth - 1280 * s) / 2}px`; st.top = `${(innerHeight - 720 * s) / 2}px`;
+  const W = innerWidth, H = innerHeight, rot = ((H > W ? 90 : 0) + (FLIP ? 180 : 0)) % 360, sideways = rot % 180 === 90;
+  const s = Math.min(W / (sideways ? 720 : 1280), H / (sideways ? 1280 : 720));
+  const [tx, ty] = { 0: [(W - 1280 * s) / 2, (H - 720 * s) / 2], 90: [(W + 720 * s) / 2, (H - 1280 * s) / 2],
+                     180: [(W + 1280 * s) / 2, (H + 720 * s) / 2], 270: [(W - 720 * s) / 2, (H + 1280 * s) / 2] }[rot];
+  Object.assign(FIT, { s, tx, ty, rot });
+  const st = $("stage").style; st.left = st.top = "0px"; st.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg) scale(${s})`;
+}
+function toStage(x, y) {       // a screen position (clientX, clientY) as a position on the 1280x720 stage
+  const a = FIT.rot * Math.PI / 180, c = Math.cos(a), n = Math.sin(a), dx = x - FIT.tx, dy = y - FIT.ty;
+  return { x: (dx * c + dy * n) / FIT.s, y: (-dx * n + dy * c) / FIT.s };
 }
 addEventListener("resize", fit); fit();
 
@@ -169,19 +183,21 @@ function wheel(el, onSet) {
   let drag = null;
   el.addEventListener("pointerdown", e => {
     cancelAnimationFrame(w.anim); w.pending = null; el.setPointerCapture(e.pointerId);
-    drag = { y: e.clientY, pos: w.pos, moved: 0, ctx: w.ctx, track: [[e.timeStamp, e.clientY]] };
+    const y = toStage(e.clientX, e.clientY).y;
+    drag = { y, pos: w.pos, moved: 0, ctx: w.ctx, track: [[e.timeStamp, y]] };
   });
   el.addEventListener("pointermove", e => {
     if (!drag) return;
-    drag.moved = Math.max(drag.moved, Math.abs(e.clientY - drag.y));
-    w.pos = drag.pos - (e.clientY - drag.y) / H; w.draw();
-    drag.track = [...drag.track.slice(-4), [e.timeStamp, e.clientY]];
+    const y = toStage(e.clientX, e.clientY).y;
+    drag.moved = Math.max(drag.moved, Math.abs(y - drag.y));
+    w.pos = drag.pos - (y - drag.y) / H; w.draw();
+    drag.track = [...drag.track.slice(-4), [e.timeStamp, y]];
   });
   const end = e => {
     if (!drag) return;
     const d = drag; drag = null;
     if (d.moved < 8) {                                       // a tap: above the middle goes back one, below forward one
-      const r = el.getBoundingClientRect(), y = e.clientY - r.top - r.height / 2;
+      const r = el.getBoundingClientRect(), y = toStage(e.clientX, e.clientY).y - toStage(r.left + r.width / 2, r.top + r.height / 2).y;
       return settle(Math.round(w.pos) + (Math.abs(y) < H / 2 ? 0 : Math.sign(y)), d.ctx);
     }
     const [[t0, y0], [t1, y1]] = [d.track[0], d.track.at(-1)];
@@ -815,6 +831,15 @@ $("guSetup").addEventListener("click", async () => {
   await openSetup(r.data); SETUP.current_pin = pin; KEYFOR = "zip"; drawSetup();
 });
 
+/* ---- turn the screen around: for a panel that ended up mounted the other way up ---- */
+function setFlip(on) { FLIP = !!on; try { localStorage.setItem("flip", FLIP ? "1" : "0"); } catch (e) {} fit(); }
+async function turnScreen() {
+  const r = await post("/api/screen", { flip: !FLIP });
+  if (r.ok) setFlip(r.data.flip_screen);
+}
+$("turnBtn").addEventListener("click", turnScreen);
+$("guTurn").addEventListener("click", turnScreen);
+
 /* ---- start ---- */
 function onAlarmSaved() {}
 function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
@@ -824,6 +849,7 @@ function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
     const s = await api("/api/status");
     if (s.demo) FROZEN = new Date(s.now).getTime(); else NOW_OFFSET = new Date(s.now) - Date.now();
     tz.zone = s.timezone; configured = s.configured;
+    setFlip(s.flip_screen);
     if (Array.isArray(s.names) && s.names.length === 12) MISSIONS = s.names;
     ACTIVATION = s.activation || {};
   } catch (e) {}

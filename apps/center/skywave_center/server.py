@@ -112,9 +112,16 @@ class Handler(SimpleHTTPRequestHandler):
             self._cache_said = True
         super().send_header(keyword, value)
 
+    def send_head(self):
+        """Always answer with the whole file. Files carry the date of the commit they came from, and a browser that
+        was left open across an update (or an update that went back to an older commit) must not be told "not
+        modified" by a date comparison: the files are small and the answer never leaves this computer."""
+        del self.headers["If-Modified-Since"]
+        return super().send_head()
+
     def end_headers(self):
         """The screen's own files (page, script, styles) say "check for a newer one each time": after a software
-        update the kiosk must never keep running yesterday's screen. An unchanged file is a quick 304."""
+        update the kiosk must never keep running yesterday's screen."""
         if not getattr(self, "_cache_said", False):
             self.send_header("Cache-Control", "no-cache")
         self._cache_said = False
@@ -160,7 +167,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/status":
             s = settings()
             return self._json(200, {"ok": True, "demo": feeds.demo(), "now": clock.now().isoformat(),
-                                    "configured": s.lat is not None, "timezone": s.timezone,
+                                    "configured": s.lat is not None, "timezone": s.timezone, "flip_screen": s.flip_screen,
                                     "missions": [m["mission"] for m in MANIFESTS],
                                     "activation": {str(n): v for n, v in unlock.states(play.kit(), play.log().events()).items()},
                                     "names": [play.kit()["missions"][n]["name"] for n in sorted(play.kit()["missions"])]})
@@ -235,6 +242,15 @@ class Handler(SimpleHTTPRequestHandler):
                 traceback.print_exc()
                 return self._json(500, {"error": str(e)})
             return self._json(code, out)
+        if path == "/api/screen":                    # which way up the picture is: nothing private, so no PIN
+            body = self._body()
+            if not isinstance(body, dict) or not isinstance(body.get("flip"), bool):
+                return self._json(400, {"error": "Send {\"flip\": true or false}."})
+            with _write_lock:
+                s = settings()
+                s.flip_screen = body["flip"]
+                save_settings(s)
+            return self._json(200, {"flip_screen": body["flip"]})
         if path == "/api/demo/reset" and feeds.demo():
             body = self._body() or {}
             demo_reset(configured=body.get("configured", True) is not False)

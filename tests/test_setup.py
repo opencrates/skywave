@@ -43,7 +43,7 @@ def test_first_setup_finds_the_zip_and_hashes_the_pin():
     s = setup.apply_setup(fresh(), GOOD, ZCTA)
     assert (s.zip, s.place, s.timezone) == ("64105", "Home", "America/Chicago")      # the ZIP never shows on screen
     assert s.lat == pytest.approx(39.106182) and s.lon == pytest.approx(-94.590621)
-    assert s.pin and "2468" not in s.pin and setup.pin_ok(s.pin, "2468")
+    assert s.pin != "2468" and s.pin.count("$") == 1 and setup.pin_ok(s.pin, "2468")      # salted hash: random hex can hold "2468" by chance
 
 
 def test_setup_does_not_change_what_it_was_given():

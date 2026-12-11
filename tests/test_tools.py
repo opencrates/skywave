@@ -620,6 +620,14 @@ def test_kiosk_rule(kit, name, text, bad):
     assert any("autoplay-policy" in e for e in errors(kit)) == bad
 
 
+@pytest.mark.parametrize("flag,bad", [("", True), (" --autoplay-policy=no-user-gesture-required", False)])
+def test_kiosk_rule_covers_the_service_files_too(kit, flag, bad):
+    f = kit / "deploy" / "systemd" / "kiosk.service"
+    f.parent.mkdir(parents=True)
+    f.write_text(f"ExecStart=/usr/bin/chromium --kiosk{flag} http://localhost:8080\n")
+    assert any("autoplay-policy" in e for e in errors(kit)) == bad
+
+
 def test_build_ignores_finder_files_and_refuses_nested_strangers(tmp_path):
     build_site.build(tmp_path)
     (tmp_path / ".DS_Store").write_text("x")

@@ -494,3 +494,86 @@ test.describe("mission codes", () => {
     expect(box.height).toBeGreaterThanOrEqual(64);
   });
 });
+
+
+// The Touch Display 2 is a portrait panel: the picture stands upright on it, and a grown-up can turn it half way
+// round (first-start setup and the grown-up screen both have the button). The choice is kept on the device.
+test.describe("turning the screen around on the portrait panel", () => {
+  test.use({ viewport: { width: 720, height: 1280 }, hasTouch: true });
+  const barX = page => page.locator("#setup .bar").boundingBox().then(b => b.x);
+  const flipped = request => request.get("/api/status").then(r => r.json()).then(s => s.flip_screen);
+
+  test("from first-start setup, kept across a restart of the page", async ({ page, request }) => {
+    await request.post("/api/demo/reset", { data: { configured: false } });
+    await open(page);
+    await expect(page.locator("#setup")).toBeVisible();
+    expect(await barX(page), "top bar down the right-hand edge").toBeGreaterThan(600);
+    await page.locator("#turnBtn").tap();
+    await expect.poll(() => barX(page), "the bar moves to the other edge").toBeLessThan(40);
+    expect(await flipped(request)).toBe(true);
+    await open(page);
+    await expect(page.locator("#setup")).toBeVisible();
+    expect(await barX(page), "still the other way up after a reload").toBeLessThan(40);
+    await accessible(page);
+    await page.locator("#turnBtn").tap();
+    await expect.poll(() => barX(page)).toBeGreaterThan(600);
+    expect(await flipped(request)).toBe(false);
+  });
+
+  test("from the grown-up screen, with the PIN", async ({ page, request }) => {
+    await open(page, "grownup");
+    for (const d of "1234") await page.locator(`#guPad [data-gk="${d}"]`).tap();
+    await page.locator('#guPad [data-gk="ok"]').tap();
+    await expect(page.locator("#guMain")).toBeVisible();
+    await page.locator("#guTurn").tap();
+    await expect.poll(() => flipped(request)).toBe(true);
+    await page.locator("#guTurn").tap();
+    await expect.poll(() => flipped(request)).toBe(false);
+  });
+
+  test("every screen is whole on the panel and the right way up, both ways up", async ({ page, request }) => {
+    for (const flip of [false, true]) {
+      await request.post("/api/screen", { data: { flip } });
+      for (const [hash, id] of [["", "home"], ["sky", "sky"], ["alarmset", "alarmset"], ["levels", "levels"], ["logbook", "logbook"], ["code", "code"]]) {
+        await open(page, hash);
+        await expect(page.locator(`#${id}`)).toBeVisible();
+        await page.waitForTimeout(250);
+        const seen = await page.evaluate(() => {
+          const st = document.getElementById("stage").getBoundingClientRect();
+          const shown = [...document.querySelectorAll(".screen")].filter(e => !e.hidden).map(e => e.id);
+          const bar = document.querySelector(".screen:not([hidden]) .bar").getBoundingClientRect();
+          return { stage: [st.left, st.top, st.right, st.bottom, innerWidth, innerHeight].map(Math.round), shown, barLeft: Math.round(bar.left), barRight: Math.round(bar.right) };
+        });
+        expect(seen.shown, `${hash || "home"} flip=${flip}: one screen at a time`).toEqual([id]);
+        expect(seen.stage, `${id} flip=${flip}`).toEqual([0, 0, 720, 1280, 720, 1280]);
+        if (flip) expect(seen.barLeft, `${id}: the top bar is down the left-hand edge`).toBeLessThan(60);
+        else expect(seen.barRight, `${id}: the top bar is down the right-hand edge`).toBeGreaterThan(660);
+        await page.screenshot({ path: `test-results/portrait-${id}-${flip ? "flipped" : "up"}.png` });
+      }
+    }
+  });
+});
+
+test.describe("the grown-up task list", () => {
+  test.use({ hasTouch: true });
+  test("scrolls under a finger (a real touch swipe), so every Mark done can be reached", async ({ page, request }) => {
+    await open(page, "logbook");
+    await page.locator("#logbook [data-open=grownup]").tap();
+    for (const k of "1234") await page.locator(`[data-gk="${k}"]`).tap();
+    await page.locator("[data-gk=ok]").tap();
+    await expect(page.locator("#guMain")).toBeVisible();
+    const list = page.locator("#guTasks").locator("xpath=..");
+    expect(await list.evaluate(e => e.scrollHeight > e.clientHeight), "more tasks than fit: the panel scrolls").toBe(true);
+    expect(await list.evaluate(e => e.scrollTop)).toBe(0);
+    const box = await list.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.synthesizeScrollGesture", { x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: -600, gestureSourceType: "touch", speed: 800 });
+    await expect.poll(() => list.evaluate(e => e.scrollTop), "a swipe moved the list").toBeGreaterThan(50);
+    const last = page.locator("#guTasks .gu-row button").last();
+    await last.scrollIntoViewIfNeeded();
+    const [panel, btn] = [await list.boundingBox(), await last.boundingBox()];
+    expect(btn.y + btn.height).toBeLessThanOrEqual(panel.y + panel.height + 1);
+    await last.tap();
+    await expect(page.locator("#guTasks .gu-row", { hasText: "MARKED DONE" })).not.toHaveCount(0);
+  });
+});

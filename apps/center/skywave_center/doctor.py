@@ -3,6 +3,7 @@
     skywave-doctor            check everything
     skywave-doctor --beep     also play a short tone through the default sound output
     skywave-doctor --json     the same answers for a program
+    skywave-doctor --alarm-test  ring the real alarm in 2 minutes to hear the whole path, then put your alarms back
     skywave-doctor --fix-sound   what the desktop session runs at login: speaker as default output, 30-60% volume
 
 Every check ends in "ok" (nothing to do), "warn" (works, but look) or "fail" (something a kid will notice).
@@ -28,7 +29,9 @@ import urllib.error
 import urllib.request
 import wave
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import config, feeds
 
@@ -74,6 +77,14 @@ class Host:
     def get(self, url: str, timeout: float = 8) -> bytes | None:
         try:
             with urllib.request.urlopen(url, timeout=timeout) as r:
+                return r.read(200_000)
+        except (OSError, ValueError):
+            return None
+
+    def post(self, url: str, data, timeout: float = 8) -> bytes | None:
+        try:
+            req = urllib.request.Request(url, data=json.dumps(data).encode(), headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read(200_000)
         except (OSError, ValueError):
             return None
@@ -333,6 +344,44 @@ def beep(h: Host) -> Check:
     return Check("beep", "fail", "could not play a sound: " + out[:120], "run skywave-doctor and read the sound line")
 
 
+# ---------- the real alarm, through the real browser and speaker ----------
+
+def alarm_test(h: Host, say, minutes: int = 2, sleep=None) -> int:
+    """Set the alarm to ring in about two minutes, so the whole path (the page's own sound, Chromium, PipeWire, the
+    speaker) can be heard, then put the family's alarms back exactly as they were. Needs setup to be finished."""
+    sleep = sleep or time.sleep
+    base = f"http://127.0.0.1:{h.port}"
+    try:
+        status = json.loads(h.get(base + "/api/status") or "")
+        original = json.loads(h.get(base + "/api/settings") or "")["alarms"]
+    except (ValueError, KeyError, TypeError):
+        say("Command Center is not answering: run skywave-doctor.")
+        return 1
+    if not status.get("configured"):
+        say("Finish setup on the touchscreen first (the ZIP code and PIN).")
+        return 1
+    now = datetime.fromisoformat(status["now"]).astimezone(ZoneInfo(status["timezone"]))
+    ring = (now + timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+    test = [{"id": 1, "enabled": True, "time": ring.strftime("%H:%M"), "glow_minutes": 0, "sound": "chimes",
+             "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}]
+    try:
+        if h.post(base + "/api/alarm/settings", {"alarms": test}) is None:
+            say("Could not set the test alarm.")
+            return 1
+        say(f"The alarm will ring at {ring.strftime('%H:%M')}, in about {max(1, round((ring - now).total_seconds() / 60))} minutes, "
+            "from the speaker. Listen, then tap Silence on the screen. Your own alarms are put back afterwards "
+            "(press Ctrl+C to put them back at once).")
+        for _ in range(int((ring - now).total_seconds() // 15) + 8):                   # until a little after it has rung
+            sleep(15)
+    except KeyboardInterrupt:
+        say("Stopped.")
+    finally:
+        back = h.post(base + "/api/alarm/settings", {"alarms": original})
+        say("Your alarms are back as they were." if back is not None else
+            "COULD NOT PUT YOUR ALARMS BACK: set them again on the alarm screen.")
+    return 0
+
+
 # ---------- the one thing that is fixed for you, at every start ----------
 
 NO_SPEAKER, WONT_TAKE = "no speaker found", "the sound server would not take the speaker settings"
@@ -393,6 +442,8 @@ def report(checks: list[Check]) -> str:
 
 def main(argv: list[str], host: Host | None = None, out=sys.stdout) -> int:
     host = host or Host()
+    if "--alarm-test" in argv:
+        return alarm_test(host, lambda line: print(line, file=out))
     if "--fix-sound" in argv:
         said = fix_sound(host)
         for line in said:

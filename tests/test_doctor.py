@@ -737,3 +737,95 @@ def test_only_audio_outputs_count_as_sound_outputs():
     assert "Video" in VIDEO_TOO and "USB Video Output" in VIDEO_TOO
     assert [n for _, _, n in doctor._sinks(VIDEO_TOO)] == ["Built-in Audio Digital Stereo (HDMI)", "USB PnP Sound Device Analog Stereo"]
     assert doctor.find_speaker(Pi(), doctor._sinks(VIDEO_TOO))[1] == "53"
+
+
+# ---- the real alarm, heard through the whole path ----
+
+class AlarmHost(Pi):
+    """A Command Center to talk to: it keeps the alarm list it is given and answers status and settings."""
+
+    def __init__(self, configured=True, answers=True, post_ok=True):
+        super().__init__()
+        self.alarms = [{"id": 1, "enabled": True, "time": "06:45", "days": ["mon", "tue"], "glow_minutes": 10, "sound": "birds"},
+                       {"id": 2, "enabled": False, "time": "09:00", "days": ["sat"], "glow_minutes": 0, "sound": "beeper"}]
+        self.configured, self.answers, self.post_ok, self.posted = configured, answers, post_ok, []
+
+    def get(self, url, timeout=8):
+        if not self.answers:
+            return None
+        if url.endswith("/api/status"):
+            return json.dumps({"ok": True, "configured": self.configured, "timezone": "America/Chicago",
+                               "now": "2026-12-25T14:07:30+00:00"}).encode()
+        if url.endswith("/api/settings"):
+            return json.dumps({"alarms": self.alarms}).encode()
+        raise AssertionError(url)
+
+    def post(self, url, data, timeout=8):
+        assert url.endswith("/api/alarm/settings")
+        self.posted.append(data)
+        return b"{}" if self.post_ok else None
+
+
+def run_alarm_test(h):
+    lines, naps = [], []
+    code = doctor.alarm_test(h, lines.append, sleep=naps.append)
+    return code, lines, naps
+
+
+def test_the_alarm_test_rings_in_two_minutes_in_the_familys_time_zone_then_puts_their_alarms_back():
+    h = AlarmHost()
+    code, lines, naps = run_alarm_test(h)
+    assert code == 0
+    test, back = h.posted
+    # 14:07:30 UTC is 08:07:30 in Chicago in December; +2 minutes, to the minute: 08:09
+    assert test == {"alarms": [{"id": 1, "enabled": True, "time": "08:09", "glow_minutes": 0, "sound": "chimes",
+                                "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}]}
+    assert back == {"alarms": h.alarms}                                           # exactly what the family had, both alarms
+    assert "08:09" in lines[0] and "tap Silence" in lines[0] and lines[-1] == "Your alarms are back as they were."
+    assert len(naps) == 6 + 8 and set(naps) == {15}                               # 1.5 minutes to the ring, then 2 more minutes of margin
+
+
+def test_the_alarm_test_puts_alarms_back_even_when_stopped_with_ctrl_c():
+    h = AlarmHost()
+    def stop(seconds):
+        raise KeyboardInterrupt
+    lines = []
+    assert doctor.alarm_test(h, lines.append, sleep=stop) == 0
+    assert len(h.posted) == 2 and h.posted[1] == {"alarms": h.alarms} and "Stopped." in lines and lines[-1].startswith("Your alarms are back")
+
+
+def test_the_alarm_test_needs_setup_and_a_running_server_and_never_changes_anything_then():
+    h = AlarmHost(configured=False)
+    code, lines, _ = run_alarm_test(h)
+    assert code == 1 and "Finish setup" in lines[0] and h.posted == []
+    h = AlarmHost(answers=False)
+    code, lines, _ = run_alarm_test(h)
+    assert code == 1 and "not answering" in lines[0] and h.posted == []
+
+
+def test_the_alarm_test_says_loudly_when_it_could_not_put_the_alarms_back():
+    h = AlarmHost(post_ok=False)
+    code, lines, _ = run_alarm_test(h)
+    assert code == 1 and lines[0] == "Could not set the test alarm." and lines[-1].startswith("COULD NOT PUT YOUR ALARMS BACK")
+
+
+def test_the_alarm_test_flag_runs_only_the_test(monkeypatch):
+    monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
+    h, out = AlarmHost(), io.StringIO()
+    assert doctor.main(["--alarm-test"], h, out) == 0 and "Your alarms are back" in out.getvalue() and len(h.posted) == 2
+
+
+def test_host_post_sends_json_and_survives_a_dead_server(monkeypatch):
+    seen = {}
+    class R:
+        def read(self, n): return b"{}"
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fake(req, timeout=None):
+        seen.update(url=req.full_url, body=req.data, type=req.headers["Content-type"], timeout=timeout)
+        return R()
+    monkeypatch.setattr(doctor.urllib.request, "urlopen", fake)
+    assert doctor.Host(port=1).post("http://u/x", {"a": 1}, 3) == b"{}"
+    assert seen == {"url": "http://u/x", "body": b'{"a": 1}', "type": "application/json", "timeout": 3}
+    monkeypatch.undo()
+    assert doctor.Host(port=1).post("http://127.0.0.1:1/", {}) is None and doctor.Host(port=1).post("not a url", {}) is None

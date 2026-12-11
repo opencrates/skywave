@@ -77,7 +77,9 @@ remembers it in `~/.skywave/speaker.json`, writes a WirePlumber rule that keeps 
 alarm's first notes are not lost; `skywave-speaker keep-awake off` removes it), and makes it the default output. Then,
 for as long as the desktop session runs, `skywave-speaker watch` reconnects it whenever it is switched on or drops
 (looking again after 15, 30, 60, then every 120 seconds while it is off), and makes it the default output again.
-`skywave-doctor` gets a `bluetooth` line only once a speaker has been paired. Also: `skywave-speaker status`, `connect`
+`skywave-doctor` gets a `bluetooth` line only once a speaker has been paired. `skywave-doctor --alarm-test` rings the real
+alarm in about two minutes (through the page, Chromium, PipeWire and the speaker, the whole path) and then puts the
+family's alarms back exactly as they were. Also: `skywave-speaker status`, `connect`
 and `forget`.
 
 The browser opens its audio output once; a speaker that comes up later is only used by audio opened afterwards. So the

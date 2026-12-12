@@ -829,3 +829,58 @@ def test_host_post_sends_json_and_survives_a_dead_server(monkeypatch):
     assert seen == {"url": "http://u/x", "body": b'{"a": 1}', "type": "application/json", "timeout": 3}
     monkeypatch.undo()
     assert doctor.Host(port=1).post("http://127.0.0.1:1/", {}) is None and doctor.Host(port=1).post("not a url", {}) is None
+
+
+# ---- the report to paste ----
+
+class Reporting(Pi):
+    """A Pi that answers the report's commands, including text that must be taken out."""
+
+    def run(self, cmd, timeout=10):
+        if cmd in (["pgrep", "-af", "chromium"], ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                   ["vcgencmd", "get_throttled"], ["vcgencmd", "measure_temp"]):
+            return super().run(cmd, timeout)
+        if cmd[0] == "bluetoothctl":
+            return 0, "Controller DC:A6:32:12:34:56 (public)\n\tPowered: yes\n"
+        if cmd[:2] == ["wpctl", "status"]:
+            return 0, WPCTL_USB_DEFAULT
+        if cmd[0] == "journalctl":
+            return 0, "Dec 25 08:00:01 skywave python[1]: listening on 192.168.1.23 for fe80::a1b2:c3d4:e5f6:1234 in /home/riley/.skywave"
+        if cmd[0] == "sh" and "lightdm" in cmd[-1]:
+            return 0, "autologin-user=riley\nuser-session=rpd-labwc"
+        return 0, f"({cmd[0]} ok)"
+
+    def read(self, path):
+        return "line one\nline two" if path.endswith("session.log") else super().read(path)
+
+
+
+def test_the_report_has_every_section_and_nothing_private():
+    text = doctor.support_report(Reporting())
+    for title in ("skywave-doctor", "Pi", "Kernel", "OS", "Versions", "Sound outputs", "Radios", "Bluetooth controller", "Clock",
+                  "Power flags", "Temperature", "Memory", "Disk", "Services", "Auto-login", "Server log", "Session log (last lines)"):
+        assert f"== {title} ==" in text, title
+    assert "line one\nline two" in text and "ok    server" in text
+    for private in ("DC:A6:32:12:34:56", "192.168.1.23", "a1b2:c3d4", "riley"):
+        assert private not in text, private
+    assert "XX:XX:XX:XX:XX:XX" in text and "N.N.N.N" in text and "/home/USER" in text and "autologin-user=USER" in text
+
+
+def test_redact_handles_each_kind_of_address_and_the_home_folder():
+    assert doctor.redact("a AA:BB:CC:DD:EE:01 b aa_bb_cc_dd_ee_01 c 10.0.0.7 d /home/kid/x e /home/kid") == \
+        "a XX:XX:XX:XX:XX:XX b XX:XX:XX:XX:XX:XX c N.N.N.N d /home/USER/x e /home/USER"
+    assert doctor.redact("/Users/me/.skywave and 8080 and 1.2.3", "/Users/me") == "/home/USER/.skywave and 8080 and 1.2.3"
+    assert doctor.redact("bluez_output.AA_BB_CC_DD_EE_01.1") == "bluez_output.XX:XX:XX:XX:XX:XX.1"
+
+
+def test_a_command_that_is_missing_is_said_not_hidden():
+    h = Reporting()
+    real = h.run
+    h.run = lambda cmd, timeout=10: (127, "") if cmd[0] == "rfkill" else real(cmd, timeout)
+    assert "== Radios ==\n(no answer: rfkill exit 127)" in doctor.support_report(h)
+
+
+def test_the_report_flag_prints_only_the_report(capsys):
+    out = io.StringIO()
+    assert doctor.main(["--report"], Reporting(), out) == 0
+    assert out.getvalue().startswith("Skywave support report") and "== Session log" in out.getvalue()

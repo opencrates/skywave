@@ -3,6 +3,7 @@
     skywave-doctor            check everything
     skywave-doctor --beep     also play a short tone through the default sound output
     skywave-doctor --json     the same answers for a program
+    skywave-doctor --report      everything a person helping from far away needs, with addresses and names taken out
     skywave-doctor --alarm-test  ring the real alarm in 2 minutes to hear the whole path, then put your alarms back
     skywave-doctor --fix-sound   what the desktop session runs at login: speaker as default output, 30-60% volume
 
@@ -344,6 +345,48 @@ def beep(h: Host) -> Check:
     return Check("beep", "fail", "could not play a sound: " + out[:120], "run skywave-doctor and read the sound line")
 
 
+# ---------- a report to paste when something is wrong ----------
+
+REPORT_COMMANDS = [          # (title, command): what a person helping from far away needs to know about this Pi
+    ("Pi", ["cat", "/proc/device-tree/model"]), ("Kernel", ["uname", "-r"]),
+    ("OS", ["sh", "-c", ". /etc/os-release && echo $PRETTY_NAME"]),
+    ("Versions", ["sh", "-c", "chromium --version; wpctl --version | head -2; bluetoothctl --version; python3 --version; "
+                              "cat /opt/skywave/current/VERSION"]),
+    ("Sound outputs", ["wpctl", "status"]), ("Radios", ["rfkill", "list"]),
+    ("Bluetooth controller", ["bluetoothctl", "show"]),
+    ("Clock", ["timedatectl", "show", "-p", "NTPSynchronized", "-p", "NTPService", "-p", "TimeUSec"]),
+    ("Power flags", ["vcgencmd", "get_throttled"]), ("Temperature", ["vcgencmd", "measure_temp"]),
+    ("Memory", ["free", "-m"]), ("Disk", ["df", "-h", "/"]),
+    ("Services", ["sh", "-c", "systemctl is-active skywave bluetooth; systemctl --user is-active wireplumber pipewire"]),
+    ("Auto-login", ["sh", "-c", "grep -h -E '^(autologin|user-session)' /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d/*.conf"]),
+    ("Server log", ["journalctl", "-u", "skywave", "-n", "25", "--no-pager"]),
+]
+
+
+def redact(text: str, home: str | None = None) -> str:
+    """Take out what must not be pasted into a message: addresses of the network and of Bluetooth devices, and the
+    login's name. (The report never asks for the Wi-Fi's name or password, the ZIP code or the place.)"""
+    text = re.sub(r"\b(?:[0-9A-Fa-f]{2}[:_]){5}[0-9A-Fa-f]{2}\b", "XX:XX:XX:XX:XX:XX", text)
+    text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "N.N.N.N", text)
+    text = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b", "XXXX::XXXX", text)
+    text = re.sub(r"/home/[^/\s]+", "/home/USER", text)
+    text = re.sub(r"(autologin-user=)\S+", r"\1USER", text)
+    if home:
+        text = text.replace(home, "/home/USER")
+    return text
+
+
+def support_report(h: Host) -> str:
+    parts = ["Skywave support report (no ZIP code, place, Wi-Fi name or password, or network address in it)", "",
+             "== skywave-doctor ==", report(run_all(h))]
+    for title, cmd in REPORT_COMMANDS:
+        rc, out = h.run(cmd, timeout=20)
+        parts += ["", f"== {title} ==", out[-2500:] if out else f"(no answer: {cmd[0]} exit {rc})"]
+    log = h.read(str(h.data_dir / "session.log")) or ""
+    parts += ["", "== Session log (last lines) ==", "\n".join(log.splitlines()[-30:]) or "(empty)"]
+    return redact("\n".join(parts), str(Path.home()))
+
+
 # ---------- the real alarm, through the real browser and speaker ----------
 
 def alarm_test(h: Host, say, minutes: int = 2, sleep=None) -> int:
@@ -442,6 +485,9 @@ def report(checks: list[Check]) -> str:
 
 def main(argv: list[str], host: Host | None = None, out=sys.stdout) -> int:
     host = host or Host()
+    if "--report" in argv:
+        print(support_report(host), file=out)
+        return 0
     if "--alarm-test" in argv:
         return alarm_test(host, lambda line: print(line, file=out))
     if "--fix-sound" in argv:

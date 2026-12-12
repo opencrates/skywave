@@ -85,7 +85,7 @@ Tasks can carry an `alt:` for apartments, small spaces or out-of-range homes.
 
 | Level | Tasks (evidence) | New ideas |
 |---|---|---|
-| 1 Get it working | Finish the build and setup (device). Set an alarm and silence it (device). Take the Sky Command tour: NASA's picture, then the sky calendar (device: each one opened) | Command Center can calculate your sky |
+| 1 Get it working | Finish the build and setup (device). Take the Sky Command tour: NASA's picture, then the sky calendar (device: each one opened). Set an alarm and silence it (device) | Command Center can calculate your sky |
 | 2 Figure it out | Moonspotting on 3 nights or mornings: note the time, which way you faced and how high you pointed (checked ×3, skipped within two days of new moon). Find a planet the same way (checked against its altitude). See the space station and log it: where did it disappear, and did it fade out mid-sky? (checked; evening passes nearly always fade, so the direction is what makes it a real check). Why question: why does the moon's lit part change? | directions from the sunset (west); how high things are in the sky; orbits, and why the station shines only near dusk and dawn |
 | 3 Push it further | Predict the next full moon before seeing the calendar (predict, within a day). Choose a station pass yourself, set a reminder and see it (checked). On the next shower's peak night, check whether the moon spoils it, then count meteors for 15 minutes (honor; `alt` when no peak is within 60 days: watch a rocket launch live or catch a morning station pass) | prediction; planning with data |
 

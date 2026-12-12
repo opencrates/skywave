@@ -332,10 +332,16 @@ def unlock_page(m) -> str:
     BEFORE the hardware goes on; it waits, asleep, until the kid says the module is plugged in."""
     u = m["unlock"]
     digits = "".join(f"<b>{e(d)}</b>" for d in u["code"])
+    if m["mission"] == 1:
+        return (f"""<h2>Your mission code</h2><p>This wakes Command Center up. Keep it for the end of build day, when it is built and your grown-up has done setup.</p>
+<div class="unlock-code" aria-label="Mission 1 unlock code">{digits}</div>
+<p class="small">Where the number comes from: {e(u['why'])}.</p>
+<ol class="small"><li>Type the number on the pad on the screen, then tap <b>GO</b>.</li>
+<li>Sky Command wakes up. Tap it and look around: each thing you try adds the next.</li></ol>""")
     return (f"""<h2>Your mission code</h2><p>You've read the plan. Now wake up Mission {m['mission']}.</p>
 <div class="unlock-code" aria-label="Mission {m['mission']} unlock code">{digits}</div>
 <p class="small">Where the number comes from: {e(u['why'])}.</p>
-<ol class="small"><li>On Command Center, tap <b>Mission code</b> and type the number on the pad.</li>
+<ol class="small"><li>On Command Center, tap a locked mission patch and type the number on the pad.</li>
 <li>The {e(m['name'])} tile wakes up, then waits. It won't look for anything yet.</li>
 <li>Build. When you reach the plug-in step, tap <b>Plugged in</b> on the tile and Command Center checks for your hardware.</li></ol>""")
 
@@ -392,7 +398,7 @@ BOOK_CSS = """
 .cover{display:grid;justify-items:center;text-align:center;gap:.08in;padding-top:.3in}.cover-patch{width:3.2in;color:#10213A}.cover .who{margin-top:.25in}.cover.back{padding-top:2.5in}
 .bstep{display:grid;grid-template-columns:.38in 1fr;gap:.1in;margin-bottom:.14in}.bstep .num{width:.32in;height:.32in;border-radius:50%;background:#10213A;color:#fff;display:grid;place-items:center;font:700 12pt "Chakra Petch",sans-serif}
 .bstep .check{background:#EEF3F8;border-radius:6px;padding:.05in .08in}
-.unlock-code{display:flex;gap:.1in;justify-content:center;margin:.2in 0}.unlock-code b{font:700 .5in monospace;border:2px solid #10213A;border-radius:6px;padding:.05in .12in}.boxes{margin:.06in 0;padding:0;list-style:none}.boxes li{padding-left:.26in;position:relative;margin:.05in 0}.boxes li::before{content:"";position:absolute;left:0;top:.03in;width:.14in;height:.14in;border:1.5px solid #10213A;border-radius:2px}
+.unlock-code{display:flex;gap:min(.1in,1.5vw);justify-content:center;margin:.2in 0}.unlock-code b{font:700 clamp(18px,7vw,.5in) monospace;border:2px solid #10213A;border-radius:6px;padding:.05in min(.12in,1.5vw)}.boxes{margin:.06in 0;padding:0;list-style:none}.boxes li{padding-left:.26in;position:relative;margin:.05in 0}.boxes li::before{content:"";position:absolute;left:0;top:.03in;width:.14in;height:.14in;border:1.5px solid #10213A;border-radius:2px}
 .lv-top{display:flex;gap:.12in;align-items:center}.b-level .star{width:.9in;height:.9in;color:#10213A}.date{font-weight:700}
 .book table{width:100%;border-collapse:collapse;font-size:8.5pt}.book th,.book td{border:1px solid #889;padding:.03in}.book td{height:.42in}.book td.pts{font-size:7pt;color:#556}
 .slots{position:relative;width:calc(3.5 * HEXW);max-width:100%;aspect-ratio:calc(3.5 * HEXWN) / calc(3.25 * HEXHN);margin:.15in auto 0}

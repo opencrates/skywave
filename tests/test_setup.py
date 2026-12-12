@@ -295,7 +295,7 @@ def test_one_alarm_on_its_own_changes_the_first_and_keeps_the_rest():
 def test_the_alarm_form_lists_every_alarm():
     f = setup.form(setup.apply_alarm(fresh(), {"alarms": [ALARM, ALARM | {"time": "09:00"}]}))
     assert [a["time"] for a in f["alarms"]] == ["06:45", "09:00"] and f["max_alarms"] == 5
-    assert f["sound_choices"] == ["chimes", "birds", "beeper", "morse"]
+    assert f["sound_choices"] == ["chimes", "birds", "beeper", "morse", "reveille", "morning", "aria", "march"]
 
 
 def test_editing_one_alarm_keeps_another_silenced(srv):

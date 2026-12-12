@@ -57,10 +57,6 @@ def check(kit, err, warn) -> dict:
     seen_codes: dict[str, int] = {}
     for m in missions:
         n, u = m.get("mission"), m.get("unlock")
-        if n == 1:
-            if u is not None:
-                err("mission 1 has an unlock block; Command Center's setup screen starts mission 1, so it has no code")
-            continue
         if u is not None and not isinstance(u, dict):
             err(f"mission {n}: unlock should be a block with a code and why")
             continue
@@ -73,6 +69,8 @@ def check(kit, err, warn) -> dict:
         seen_codes[code] = n
         if (u or {}).get("hardware") not in (None, "rtlsdr"):
             err(f"mission {n}: unlock.hardware {u['hardware']!r} isn't one Command Center can look for (rtlsdr)")
+        if n == 1 and u.get("hardware"):
+            err("mission 1 has nothing to plug in: it is Command Center itself, so its unlock has no hardware")
         if not str((u or {}).get("why", "")).strip():
             err(f"mission {n}: unlock.why should say where the code's number comes from")
 

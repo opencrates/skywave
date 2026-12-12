@@ -13,12 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = [yaml.safe_load(p.read_text()) for p in sorted((ROOT / "kit/missions").glob("*.yaml"))]
 
 
-def test_every_mission_but_the_first_has_its_own_numeric_code():
-    codes = {m["mission"]: m["unlock"]["code"] for m in KIT if m["mission"] != 1}
-    assert sorted(codes) == list(range(2, 13))
+def test_every_mission_has_its_own_numeric_code():
+    codes = {m["mission"]: m["unlock"]["code"] for m in KIT}
+    assert sorted(codes) == list(range(1, 13))
     assert all(re.fullmatch(r"\d{3,6}", c) for c in codes.values())
     assert len(set(codes.values())) == len(codes)
-    assert "unlock" not in KIT[0]
+    assert "hardware" not in KIT[0]["unlock"]                  # Mission 1 is Command Center itself: nothing to plug in
 
 
 def test_codes_are_the_missions_key_numbers():
@@ -41,7 +41,7 @@ def mission_file(kit, n):
     (2, lambda d: d["unlock"].update(code=1090), "3 to 6 digits"),
     (2, lambda d: d.pop("unlock"), "3 to 6 digits"),
     (2, lambda d: d["unlock"].update(why=" "), "where the code's number comes from"),
-    (1, lambda d: d.update(unlock={"code": "123", "why": "x"}), "mission 1 has an unlock block"),
+    (1, lambda d: d["unlock"].update(hardware="rtlsdr"), "mission 1 has nothing to plug in"),
     (2, lambda d: d.update(unlock="1090"), "unlock should be a block"),
     (2, lambda d: d["unlock"].update(hardware="usb-dongle"), "isn't one Command Center can look for"),
 ])
@@ -72,8 +72,14 @@ def test_a_mission_book_ends_its_first_chapter_with_the_code():
     assert "Plugged in" in pages[code_page]
 
 
-def test_mission_one_book_has_no_code_page():
+def test_mission_one_book_gives_the_code_up_front_like_every_book_with_nothing_to_plug_in():
     parts, _, missions = build_site.load()
     m = next(x for x in missions if x["mission"] == 1)
-    assert not any("Your mission code" in p for p in build_site.book_pages(m, parts, missions))
+    pages = build_site.book_pages(m, parts, missions)
+    code_page = next(i for i, p in enumerate(pages) if "Your mission code" in p)
+    first_step = next(i for i, p in enumerate(pages) if "bstep" in p)
+    assert code_page < first_step                              # where every mission book has it
+    assert "when it is built" in pages[code_page]
+    assert "<b>3</b><b>8</b><b>4</b><b>4</b><b>0</b><b>0</b>" in pages[code_page]
+    assert "Plugged in" not in pages[code_page]
 

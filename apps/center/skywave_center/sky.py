@@ -162,15 +162,18 @@ def calendar(when: datetime, place: Place, events: dict[str, list[str]] | None =
     start = today - timedelta(days=(today.weekday() + 1) % 7 + 7)
     dates = [start + timedelta(days=i) for i in range(35)]
     light = evening_moonlight(dates, place)
+    first = datetime(start.year, start.month, start.day, tzinfo=place.zone)
+    turns = _principal_events(first - timedelta(days=2), first + timedelta(days=38))     # every new, quarter and full moon around
     days = []
     for d in dates:
         ten_pm = datetime(d.year, d.month, d.day, 22, tzinfo=place.zone)
         s = moon_state(ten_pm)
         ev = list(events.get(d.isoformat(), []))
-        for name, m, day, _ in SHOWERS:
-            if (d.month, d.day) == (m, day):
-                ev.append("meteor")
-        days.append({"date": d.isoformat(), "illumination": round(s["illumination"], 3), "waxing": s["waxing"],
+        showers = [name for name, m, day, _ in SHOWERS if (d.month, d.day) == (m, day)]
+        ev += ["meteor"] * len(showers)
+        phase = next((name for t, name in turns if abs((t - ten_pm).total_seconds()) <= 43200), None) \
+            or PHASES8[[1, 3, 5, 7][int(s["angle"] // 90)]]                              # within half a day: that night is it
+        days.append({"date": d.isoformat(), "name": phase, "showers": showers, "illumination": round(s["illumination"], 3), "waxing": s["waxing"],
                      "moonlight": None if light[d] is None else round(light[d], 3),
                      "dark": light[d] is not None and light[d] < DARK_NIGHT, "past": d < today, "today": d == today,
                      "events": sorted(set(ev), key=lambda e: (EVENT_ORDER.index(e) if e in EVENT_ORDER else 99, e))})
@@ -190,6 +193,13 @@ def sun_times(when: datetime, place: Place) -> dict:
     for ti, u in zip(t, up):
         out["sunrise" if u else "sunset"] = ti.utc_datetime().astimezone(place.zone).isoformat(timespec="minutes")
     return out
+
+
+def sun_up(when: datetime, place: Place) -> bool:
+    """Is the sun above the horizon? From its height, so it is right in polar night and under the midnight sun."""
+    ts, eph = _sky()
+    here = eph["earth"] + wgs84.latlon(place.lat, place.lon)
+    return bool(here.at(ts.from_datetime(when)).observe(eph["sun"]).apparent().altaz()[0].degrees > -0.8)
 
 
 def dark_times(when: datetime, place: Place, step_minutes: int = 20) -> list[datetime]:

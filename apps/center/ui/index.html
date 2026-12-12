@@ -16,30 +16,35 @@
       <button class="gear-chip" id="gearChip" type="button" hidden></button>
       <button class="bar-btn" id="alarmBtn" type="button" data-open="alarmset">ALARM</button>
       <button class="bar-btn" id="logbookBtn" type="button" data-open="logbook">LOGBOOK</button>
-      <button class="bar-btn" id="codeBtn" type="button" data-open="code">MISSION CODE</button>
       <span id="powers">POWERS 1/12</span>
+      <button class="bar-btn gu-key" id="grownBtn" type="button" data-open="grownup">GROWN-UPS</button>
     </header>
     <button class="feature" id="feature" type="button">
-      <span class="feature-label">SKY COMMAND</span>
-      <span class="feature-big" id="featureBig">--</span>
-      <span class="feature-sub" id="featureSub">Loading the sky…</span>
+      <span class="feature-words">
+        <span class="feature-label">SKY COMMAND</span>
+        <span class="feature-big" id="featureBig">--</span>
+        <span class="feature-sub" id="featureSub">Loading the sky…</span>
+      </span>
+      <span class="feature-weather" id="featureWeather" hidden></span>
+      <span class="feature-moon" id="featureMoon" aria-hidden="true"></span>
     </button>
     <div class="tiles" id="tiles"></div>
     <button class="news" id="news" type="button" hidden></button>
   </section>
 
-  <section id="sky" class="screen" hidden>
+  <section id="sky" class="screen full" hidden>
     <header class="bar"><button class="back" type="button" data-go="home">◀ Command Center</button><button class="bar-btn lv-btn" id="levelsBtn" type="button" data-open="levels">LEVELS</button></header>
     <h1 class="title"><svg class="ico"><use href="#i-moon"/></svg>Sky Command</h1>
     <div class="sky-main">
       <button class="panel apod" id="apod" type="button" aria-label="Open NASA picture of the day full screen"></button>
       <div class="side">
+        <div class="panel moon-now" id="moonNow"></div>
         <div class="stats" id="skyStats"></div>
         <div class="panel" id="skyListPanel"><span class="list-title">COMING UP</span><ul class="list" id="skyList"></ul></div>
       </div>
     </div>
     <button class="panel moons" id="moonRow" type="button"><span class="list-title">MOON PHASES · TAP FOR CALENDAR</span><div class="moon-row" id="moonItems"></div></button>
-    <div class="pop" id="pop" hidden><div class="pop-bar"><span id="popTitle"></span><span>TAP TO CLOSE</span></div><div class="pop-body" id="popBody"></div></div>
+    <div class="pop" id="pop" hidden><div class="pop-bar"><span id="popTitle"></span><span id="popHint">TAP TO CLOSE</span><button type="button" class="pop-close" id="popClose" hidden>Close</button></div><div class="pop-body" id="popBody"></div></div>
   </section>
 
   <section id="alarmset" class="screen" hidden>
@@ -50,7 +55,7 @@
         <div class="wheel" id="alHour" role="spinbutton" tabindex="0" aria-label="Hour"></div>
         <b class="al-colon" aria-hidden="true">:</b>
         <div class="wheel" id="alMin" role="spinbutton" tabindex="0" aria-label="Minutes"></div>
-        <div class="ampm" role="group" aria-label="Morning or afternoon"><button type="button" data-ampm="AM">AM</button><button type="button" data-ampm="PM">PM</button></div>
+        <div class="wheel ampm" id="alAmpm" role="spinbutton" tabindex="0" aria-label="AM or PM"></div>
         <span class="al-hint" aria-hidden="true">SWIPE TO SET</span>
       </div>
       <div class="al-side">
@@ -59,10 +64,12 @@
           <div><b id="alState">On</b><span class="msg" id="alMsg" role="status"></span></div>
           <button type="button" class="opt al-remove" id="alRemove">Remove</button>
         </div>
-        <div><span class="list-title">DAYS · TAP OR SLIDE ACROSS</span><div class="days" id="alDays"></div>
-          <div class="al-presets"><button type="button" class="opt" data-preset="weekdays">Weekdays</button><button type="button" class="opt" data-preset="weekends">Weekends</button><button type="button" class="opt" data-preset="all">Every day</button></div></div>
-        <div><span class="list-title">SUNRISE GLOW BEFORE IT RINGS</span><div class="al-grid" id="alGlow"></div></div>
-        <div><span class="list-title">WAKE-UP SOUND · TAP ONE TO HEAR IT</span><div class="al-grid" id="alSound"></div></div>
+        <div><span class="list-title">DAYS</span><div class="days" id="alDays"></div></div>
+        <div><span class="list-title">SUNRISE GLOW BEFORE IT RINGS</span>
+          <div class="glow-row"><span aria-hidden="true">Off</span>
+            <div class="slider" id="alGlow" role="slider" tabindex="0" aria-label="Sunrise glow, minutes" aria-valuemin="0" aria-valuemax="30"><i class="slider-fill"></i><b class="slider-thumb" id="glowSays">10</b></div>
+            <span aria-hidden="true">30 min</span></div></div>
+        <div><span class="list-title">WAKE-UP SOUND</span><div class="al-grid" id="alSound"></div></div>
       </div>
     </div>
     <div class="al-none" id="alNone" hidden>No alarms yet. Tap <b>New alarm</b> to make one.</div>
@@ -71,7 +78,7 @@
   </section>
 
   <section id="code" class="screen" hidden>
-    <header class="bar"><button class="back" type="button" data-go="home">◀ Command Center</button><span>MISSION CODE</span></header>
+    <header class="bar"><button class="back" type="button" data-go="home" id="codeBack">◀ Command Center</button><span>MISSION CODE</span></header>
     <div class="code-main">
       <p class="code-say" id="codeSay">Type the code from your mission book.</p>
       <output class="code-show" id="codeShow" aria-live="polite">&nbsp;</output>
@@ -81,6 +88,7 @@
         <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
         <button type="button" data-k="del" aria-label="Delete">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="go" class="go">GO</button>
       </div>
+      <button class="bar-btn gu-key code-grown" id="codeGrown" type="button" data-open="grownup" hidden>GROWN-UPS</button>
     </div>
   </section>
 
@@ -132,7 +140,7 @@
   </section>
 
   <section id="grownup" class="screen" hidden>
-    <header class="bar"><button class="back" type="button" data-go="logbook">◀ Logbook</button><span>GROWN-UPS</span></header>
+    <header class="bar"><button class="back" type="button" data-go="logbook" id="guBack">◀ Logbook</button><span>GROWN-UPS</span></header>
     <div class="gu-gate" id="guGate">
       <p class="gu-ask">Grown-up PIN</p>
       <div class="pin-dots" id="guDots" aria-live="polite"></div>
@@ -176,6 +184,15 @@
   <symbol id="i-jacket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></symbol>
   <symbol id="i-umbrella" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10.06 10.06 1 0 0-20 0Z"/><path d="M12 12v8a2 2 0 0 0 4 0"/><path d="M12 2v1"/></symbol>
   <symbol id="i-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9"/></symbol>
+  <symbol id="w-sun" viewBox="0 0 24 24" fill="none" stroke="#FFC23C" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></symbol>
+  <symbol id="w-moon" viewBox="0 0 24 24" fill="none" stroke="#F4ECD0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3a8 8 0 1 0 7 11.5A6.5 6.5 0 0 1 14 3z"/><path d="M19.5 4v3M18 5.500h3"/></symbol>
+  <symbol id="w-partly" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g stroke="#FFC23C"><circle cx="8" cy="8" r="3"/><path d="M8 1.800v1.400M1.800 8h1.400M3.600 3.600l1 1M12.400 3.600l-1 1M3.600 12.400l1-1"/></g><path stroke="#D8EEFF" d="M10 20h8a3.500 3.500 0 0 0 .4-7 5 5 0 0 0-9.6 1.100A3 3 0 0 0 10 20z"/></symbol>
+  <symbol id="w-partly-night" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="#F4ECD0" d="M8 2.500a5 5 0 1 0 5.500 7 4.200 4.200 0 0 1-5.500-7z"/><path stroke="#D8EEFF" d="M10 20h8a3.500 3.500 0 0 0 .4-7 5 5 0 0 0-9.6 1.100A3 3 0 0 0 10 20z"/></symbol>
+  <symbol id="w-cloud" viewBox="0 0 24 24" fill="none" stroke="#D8EEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.300A3.400 3.400 0 0 0 7 18z"/></symbol>
+  <symbol id="w-rain" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="#D8EEFF" d="M7 15h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.300A3.400 3.400 0 0 0 7 15z"/><path stroke="#3FE0C5" d="M8 18l-1 3M13 18l-1 3M18 18l-1 3"/></symbol>
+  <symbol id="w-snow" viewBox="0 0 24 24" fill="none" stroke="#D8EEFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.300A3.400 3.400 0 0 0 7 15z"/><path d="M8 19h.01M12 21h.01M16 19h.01"/></symbol>
+  <symbol id="w-storm" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="#D8EEFF" d="M7 14h11a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.300A3.400 3.400 0 0 0 7 14z"/><path stroke="#FFC23C" d="M13 15l-3 4h3l-2 4"/></symbol>
+  <symbol id="w-fog" viewBox="0 0 24 24" fill="none" stroke="#D8EEFF" stroke-width="2" stroke-linecap="round"><path d="M4 8h13M7 12h14M3 16h12M9 20h10"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
 </svg>
 <script src="app.js"></script>

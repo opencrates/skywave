@@ -5,6 +5,9 @@
 // - Text spills out of its button.
 // - A panel's content overflows it (unless the panel scrolls).
 // - A row of choices wraps on its own so one button sits alone on the last line.
+// - Words are covered by a picture, a panel or anything else drawn over them.
+// - Words are cut short with "...".
+// - A heading bar's item wraps onto a second line.
 // Axe checks the accessibility rules; this checks what an eye would catch.
 const { expect } = require("@playwright/test");
 
@@ -60,6 +63,41 @@ async function problems(page) {
       }
       const counts = lines.map(l => l.n);                  // one per line is a column, which is fine; 3 + 1 is not
       if (counts.length > 1 && Math.max(...counts) > 1 && counts.at(-1) === 1) out.push(`${label(g)}: "${kids.at(-1).textContent.trim()}" sits alone on its own line`);
+    }
+    // Words with something drawn over them: ask the page what is on top at points along each line of text.
+    // Everything is made hittable for the moment, so a picture that lets taps through still counts.
+    const hittable = document.createElement("style"); hittable.textContent = "* { pointer-events: auto !important; }"; document.head.append(hittable);
+    const clipped = (el, x, y) => {                    // scrolled or cut away by a parent on purpose: not on screen at all
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const css = getComputedStyle(a);
+        if (css.overflow === "visible" && css.overflowY === "visible") continue;
+        const r = a.getBoundingClientRect();
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) return true;
+      }
+      return false;
+    };
+    const walk = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walk.nextNode());) {
+      const el = node.parentElement;
+      if (!node.textContent.trim() || !shown(el) || el.closest(".wheel, svg")) continue;      // wheels fade and hide numbers by design
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        const y = r.top + r.height / 2;
+        const bad = [r.left + 2, r.left + r.width / 4, r.left + r.width / 2, r.left + r.width * 3 / 4, r.right - 2].map(x => {
+          if (clipped(el, x, y)) return null;
+          const top = document.elementFromPoint(x, y);
+          return !top || el.contains(top) || top.contains(el) || top.closest(".cheer, .news, .remind, .fx") ? null : top;
+        }).find(Boolean);
+        if (bad) { out.push(`${label(el)} is covered by ${label(bad.closest("svg") || bad)}`); break; }
+      }
+      const css = getComputedStyle(el);
+      if (css.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && !el.closest(".cal-day li")) out.push(`${label(el)}: cut short`);
+    }
+    hittable.remove();
+    for (const item of [...layer.querySelectorAll(".bar > *, .pop-bar > *")].filter(shown)) {
+      const words = document.createRange(); words.selectNodeContents(item);
+      const tops = [...words.getClientRects()].filter(r => r.width > 1).map(r => Math.round(r.top + r.height / 2));
+      if (tops.length && Math.max(...tops) - Math.min(...tops) > 20) out.push(`${label(item)}: wraps onto a second line`);
     }
     return out;
   });

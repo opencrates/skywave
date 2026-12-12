@@ -140,7 +140,26 @@ test.describe("Sky Command", () => {
     expect(await Promise.all([13, 14, 15, 16, 19].map(mark))).toEqual(["", "best", "cloudy", "best", "maybe"]);
     await expect(days.nth(14).locator(".evs svg.mk.best")).toHaveCount(1);
     await expect(page.locator(".cal-key")).toContainText("Clear and dark: best for stars");
-    await page.locator("#pop").click();
+
+    // tapping a day keeps the calendar open and the bottom row tells about that day
+    await days.nth(14).click();
+    await expect(page.locator("#pop")).toBeVisible();
+    await expect(days.nth(14)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cal-day b")).toHaveText("Sunday, November 29");
+    await expect(page.locator(".cal-day span")).toContainText(/% lit, getting smaller$/);
+    await expect(page.locator(".cal-day")).toContainText("Best night for stars: clear, little moonlight");
+    await expect(page.locator(".cal-key")).toHaveCount(0);
+    await dec14.click();                                              // Geminids
+    await expect(page.locator(".cal-day b")).toHaveText("Monday, December 14");
+    await expect(page.locator(".cal-day")).toContainText("Geminids meteors peak");
+    await expect(page.locator(".cal .d[aria-pressed=true]")).toHaveCount(1);
+    await days.nth(13).click();
+    await expect(page.locator(".cal-day b")).toHaveText("Today, Saturday, November 28");
+    await days.nth(13).click();                                       // the same day again: back to what the marks mean
+    await expect(page.locator(".cal-key")).toBeVisible();
+    await page.locator(".cal .dow").first().click();                  // a tap elsewhere doesn't close it
+    await expect(page.locator("#pop")).toBeVisible();
+    await page.locator("#popClose").click();
     await expect(page.locator("#pop")).toBeHidden();
   });
 
@@ -176,6 +195,8 @@ test.describe("Sky Command", () => {
     await page.goto("/#sky");
     await expect(page.locator("#apod b")).toHaveText("Today's picture hasn't arrived yet");
     await page.locator("#apod").click();
+    await expect(page.locator("#popBody")).toContainText("Today's picture isn't here yet");
+    await page.locator("#pop").click();
     await expect(page.locator("#pop")).toBeHidden();
   });
 
@@ -264,7 +285,7 @@ test.describe("bedside alarm", () => {
     });
     await page.clock.install();
     const modes = [...Array(24).keys()].map(k => ({ mode: "glow", progress: k / 24 })).concat(Array(20).fill({ mode: "ring", progress: 1 }));
-    await alarmSequence(page, modes.map(m => ({ ...m, sound: "birds" })));
+    await alarmSequence(page, modes.map(m => ({ ...m, sound: "chimes" })));
     await page.goto("/");
     await expect(page.locator("#bedside")).toBeVisible();
     for (let i = 0; i < 44; i++) await page.clock.runFor(5000);
@@ -274,7 +295,7 @@ test.describe("bedside alarm", () => {
       if (!sounds.length || n.at - sounds.at(-1).at > 50) sounds.push({ at: n.at, vol: 0, hz: [] });
       sounds.at(-1).vol = Math.max(sounds.at(-1).vol, n.vol); sounds.at(-1).hz.push(n.hz);
     }
-    expect(sounds.every(x => x.hz.every(hz => hz >= 2000 && hz <= 4000))).toBe(true);    // birdsong, as picked
+    expect(sounds.every(x => x.hz.every(hz => hz >= 520 && hz <= 1050))).toBe(true);      // chimes, as picked
     const t0 = sounds[0].at, glow = sounds.filter(x => x.at - t0 < 120000), ring = sounds.filter(x => x.at - t0 >= 120000);
     expect(glow.length).toBeGreaterThan(4); expect(ring.length).toBeGreaterThan(4);
     expect(glow[0].vol).toBeLessThan(.02);                                                 // barely there
@@ -284,6 +305,86 @@ test.describe("bedside alarm", () => {
     expect(Math.min(...ring.map(x => x.vol))).toBeGreaterThan(Math.max(...glow.map(x => x.vol)));
     expect(ring.at(-1).vol).toBeGreaterThan(ring[0].vol);
     expect(Math.max(...ring.map(x => x.vol))).toBeLessThanOrEqual(.45);
+  });
+
+  function recordingSpeaker(page) {      // a stand-in that writes down which recordings play, and how loud
+    return page.addInitScript(() => {
+      window.SOURCES = []; window.NOTES = [];
+      class Param { constructor() { this.value = 0; this.ramps = []; } setValueAtTime() {} exponentialRampToValueAtTime() {} linearRampToValueAtTime(v) { this.ramps.push(v); this.value = v; } }
+      window.AudioContext = class { constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; }
+        createGain() { return { gain: new Param(), connect: n => n }; }
+        createBufferSource() { return { connect(g) { this.g = g; return g; }, start(at, from) { this.from = from; this.first = this.g.gain.value; SOURCES.push(this); }, stop() { this.stopped = true; } }; }
+        createOscillator() { return { frequency: new Param(), connect: g => g, start() { NOTES.push(1); }, stop() {} }; }
+        decodeAudioData() { return Promise.resolve({ duration: 90 }); } resume() {} close() {} };
+    });
+  }
+
+  test("a recording loops from barely there, grows louder, and stops when silenced", async ({ page }) => {
+    await recordingSpeaker(page);
+    await page.clock.install();
+    const modes = [...Array(8).keys()].map(k => ({ mode: "glow", progress: k / 8 })).concat(Array(8).fill({ mode: "ring", progress: 1 }), Array(4).fill({ mode: "night", progress: 0 }));
+    await alarmSequence(page, modes.map(m => ({ ...m, sound: "aria" })));
+    await page.goto("/");
+    await expect(page.locator("#bedside")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => SOURCES.length)).toBe(1);
+    for (let i = 0; i < 15; i++) await page.clock.runFor(5000);
+    const playing = await page.evaluate(() => SOURCES.map(s => ({ loop: s.loop, first: s.first, ramps: s.g.gain.ramps, stopped: !!s.stopped })));
+    expect(playing.length, "one recording, carried on: never restarted over itself").toBe(1);
+    expect(playing[0].loop).toBe(true);
+    expect(playing[0].first).toBeLessThan(.05);
+    expect(playing[0].ramps).toEqual([...playing[0].ramps].sort((a, b) => a - b));       // only ever louder
+    expect(playing[0].ramps.at(-1)).toBeGreaterThan(.6);
+    for (let i = 0; i < 5; i++) await page.clock.runFor(5000);
+    expect(await page.evaluate(() => SOURCES[0].stopped)).toBe(true);
+    expect(await page.evaluate(() => NOTES.length), "no made notes over the recording").toBe(0);
+  });
+
+  test("a recording that can't load falls back to made notes: an alarm is never silent", async ({ page }) => {
+    await recordingSpeaker(page);
+    await page.route("**/sounds/*.mp3", r => r.fulfill({ status: 404 }));
+    await page.clock.install();
+    await alarmSequence(page, Array(4).fill({ mode: "ring", progress: 1, sound: "march" }));
+    await page.goto("/");
+    await expect(page.locator("#ring")).toBeVisible();
+    for (let i = 0; i < 3; i++) await page.clock.runFor(5000);
+    expect(await page.evaluate(() => NOTES.length)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => SOURCES.length)).toBe(0);
+  });
+
+  test("when the next alarm takes over, the first one's recording stops", async ({ page }) => {
+    await recordingSpeaker(page);
+    await page.clock.install();
+    await alarmSequence(page, Array(3).fill({ mode: "ring", progress: 1, id: 1, sound: "birds" })
+      .concat(Array(3).fill({ mode: "ring", progress: 1, id: 2, sound: "beeper" })));
+    await page.goto("/");
+    await expect.poll(() => page.evaluate(() => SOURCES.length)).toBe(1);
+    for (let i = 0; i < 5; i++) await page.clock.runFor(5000);
+    expect(await page.evaluate(() => [SOURCES.length, SOURCES[0].stopped, NOTES.length > 0])).toEqual([1, true, true]);
+  });
+
+  test("a recording stops by itself if Command Center stops answering", async ({ page }) => {
+    await recordingSpeaker(page);
+    await page.clock.install();
+    let asked = 0;
+    await page.route("**/api/alarm", r => ++asked <= 2
+      ? r.fulfill({ json: { mode: "ring", progress: 1, id: 1, date: "2026-11-28", alarm: "6:30", sound: "aria", next: null, wakes: null } })
+      : r.fulfill({ status: 500, json: {} }));
+    await page.goto("/");
+    await expect.poll(() => page.evaluate(() => SOURCES.length)).toBe(1);
+    for (let i = 0; i < 12; i++) await page.clock.runFor(5000);
+    expect(await page.evaluate(() => !!SOURCES[0].stopped), "a short hiccup doesn't silence an alarm").toBe(false);
+    for (let i = 0; i < 18; i++) await page.clock.runFor(5000);
+    await expect.poll(() => page.evaluate(() => !!SOURCES[0].stopped)).toBe(true);
+  });
+
+  test("every recording ships with the app and decodes", async ({ page }) => {
+    await page.goto("/");
+    const seconds = await page.evaluate(async () => {
+      const ctx = new OfflineAudioContext(1, 1, 44100), out = {};
+      for (const [name, url] of Object.entries(SONGS)) out[name] = Math.round((await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())).duration);
+      return out;
+    });
+    expect(seconds).toEqual({ birds: 90, reveille: 25, morning: 90, aria: 90, march: 90 });
   });
 
   test("a second alarm ringing straight after the first starts soft again", async ({ page }) => {

@@ -17,7 +17,7 @@ MANIFEST = {
                  "setup-screen", "alarm-settings", "mission-levels", "logbook", "grown-up-summary"],
     "api": ["/api/sky", "/api/calendar", "/api/gear", "/api/alarm", "/api/settings", "/api/progress"],
     # the level tasks and logbook counters this mission's code checks (missions/m01_levels.py)
-    "tasks": ["m01-l1-setup", "m01-l1-alarm", "m01-l1-tour", "m01-l2-moon", "m01-l2-planet", "m01-l2-station",
+    "tasks": ["m01-l1-setup", "m01-l1-tour", "m01-l1-alarm", "m01-l2-moon", "m01-l2-planet", "m01-l2-station",
               "m01-l3-full-moon", "m01-l3-plan-pass", "m01-l3-meteors"],
     "logbook": ["moonspotting", "station-sightings", "planets-seen", "days-online"],
 }
@@ -42,6 +42,29 @@ def short_sky(forecast: str) -> str:
         return "Clear"
     words = (forecast or "").split()
     return words[0] if words else "--"
+
+
+def weather_icon(forecast: str, night: bool) -> str:
+    """The picture for an NWS hour: "Slight Chance Light Rain" -> "cloud" (it may not), "Sunny" -> "sun"."""
+    f = (forecast or "").lower()
+    if "chance" not in f:
+        for word, icon in (("thunder", "storm"), ("snow", "snow"), ("sleet", "snow"), ("rain", "rain"), ("shower", "rain"),
+                           ("drizzle", "rain"), ("fog", "fog")):
+            if word in f:
+                return icon
+    if "partly" in f:
+        return "partly-night" if night else "partly"
+    if ("clear" in f or "sunny" in f) and "cloudy" not in f:
+        return "moon" if night else "sun"
+    return "cloud"
+
+
+def _now_weather(hours: list[dict], local: datetime, p: sky.Place) -> dict | None:
+    """The sky outside this hour, for the home screen. None when the forecast doesn't reach it."""
+    h = gear._at(hours, local)
+    if not h:
+        return None
+    return {"temp_f": h["temp_f"], "sky": short_sky(h["sky"]), "icon": weather_icon(h["sky"], not sky.sun_up(local, p))}
 
 
 def _launch_events(now: datetime, p: sky.Place) -> tuple[list[dict], dict[str, list[str]]]:
@@ -83,6 +106,7 @@ def sky_screen(s: Settings, now: datetime) -> dict:
         "place": s.place,
         "moon": {"row": sky.moon_row(now, p), "name": sky.phase_name(now), **sky.moon_state(now)},
         "sun": sky.sun_times(now, p),
+        "now": _now_weather(hours, local, p),
         # where to face is a finding aid; how high it gets is what the planet check asks, so it stays here
         "planets": [{k: v for k, v in x.items() if k != "altitude"} for x in sky.planets_tonight(now, p)],
         "meteors": sky.meteor_showers(now, p),
@@ -116,10 +140,14 @@ def calendar_screen(s: Settings, now: datetime) -> dict:
     """The sky calendar. A sparkle marks the best nights for stars: little moonlight in the evening, and a
     forecast that says clear. Nights past the forecast's reach can only be judged by the moon."""
     p = place(s)
-    _, by_day = _safe(lambda: _launch_events(now - timedelta(days=14), p), ([], {}))
+    flying, by_day = _safe(lambda: _launch_events(now - timedelta(days=14), p), ([], {}))
+    named: dict[str, list[dict]] = {}
+    for l in flying:
+        named.setdefault(l["local"][:10], []).append({"name": str(l.get("name") or "Rocket launch"), "at": l["local"]})
     cal = sky.calendar(now, p, by_day)
     hours = _safe(lambda: feeds.hourly_forecast(s.lat, s.lon), None) or []
     for d in cal["days"]:
+        d["launches"] = named.get(d["date"], [])
         clouds = None if d["past"] else _safe(lambda: night_sky(hours, date.fromisoformat(d["date"]), p), None)
         d["clouds"] = clouds
         d["best"] = d["dark"] and clouds == "clear"

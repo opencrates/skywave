@@ -12,7 +12,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import feeds, progress, setup
+from . import feeds, progress, reveal, setup
 from .missions import MANIFESTS, m01_levels
 from .missions.m01_sky import place
 
@@ -95,6 +95,14 @@ def reminder(events: list[dict], now: datetime, s) -> dict | None:
             return {"at": e["key"], "say": f"Space station in {max(1, round((start - now).total_seconds() / 60))} "
                                            f"minutes! Get to your window."}
     return None
+
+
+def reveal_state(s, now: datetime, show_all: bool = False) -> dict:
+    """Which parts of the screen the kid has earned so far (see reveal.py)."""
+    if show_all:
+        return dict(reveal.ALL)
+    m = state(s, now, light=True)["missions"][0]
+    return reveal.reveal(kit(), log().events(), m["levels"][0]["star"], any(a.enabled and a.days for a in s.alarms))
 
 
 def progress_screen(s, now: datetime) -> dict:

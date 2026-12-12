@@ -408,7 +408,7 @@ def alarm_test(h: Host, say, minutes: int = 2, sleep=None) -> int:
     test = [{"id": 1, "enabled": True, "time": ring.strftime("%H:%M"), "glow_minutes": 0, "sound": "chimes",
              "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}]
     try:
-        if h.post(base + "/api/alarm/settings", {"alarms": test}) is None:
+        if h.post(base + "/api/alarm/settings", {"alarms": test, "test": True}) is None:    # never counts as the kid's
             say("Could not set the test alarm.")
             return 1
         say(f"The alarm will ring at {ring.strftime('%H:%M')}, in about {max(1, round((ring - now).total_seconds() / 60))} minutes, "
@@ -419,7 +419,7 @@ def alarm_test(h: Host, say, minutes: int = 2, sleep=None) -> int:
     except KeyboardInterrupt:
         say("Stopped.")
     finally:
-        back = h.post(base + "/api/alarm/settings", {"alarms": original})
+        back = h.post(base + "/api/alarm/settings", {"alarms": original, "test": False})
         say("Your alarms are back as they were." if back is not None else
             "COULD NOT PUT YOUR ALARMS BACK: set them again on the alarm screen.")
     return 0

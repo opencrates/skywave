@@ -12,7 +12,8 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
-  use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
+  // a still screen for measuring: the tests about movement turn it back on (page.emulateMedia)
+  use: { trace: "retain-on-failure", screenshot: "only-on-failure", contextOptions: { reducedMotion: "reduce" } },
   projects: [
     { name: "center", testMatch: /center\..*spec\.js/, use: { baseURL: `http://localhost:${CENTER}`, viewport: { width: 1280, height: 720 } } },
     { name: "site", testMatch: /site\..*spec\.js/, use: { baseURL: `http://localhost:${SITE}` } },

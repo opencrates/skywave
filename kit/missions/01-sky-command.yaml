@@ -1,4 +1,7 @@
 mission: 1
+unlock:                               # typed once, on build day, after a grown-up's setup: the screen starts empty until it is
+  code: '384400'
+  why: the Moon is about 384,400 kilometers from Earth, and Sky Command starts by watching it
 name: Sky Command
 icon: moon
 color: '#3B6FD9'
@@ -121,8 +124,9 @@ guide:
     text: >-
       Plug the power supply into the wall, then into the computer. The first start takes a couple of minutes.
       On the setup screen, a grown-up types your ZIP code (it stays on Command Center), the times your kid is
-      usually outside (bus, recess, walk home), and whether they run cold or warm.
-    check: Command Center shows the home screen with Sky Command unlocked.
+      usually outside (bus, recess, walk home), and whether they run cold or warm. Then the kid types the Mission 1
+      code from the front of the mission book, and Sky Command wakes up.
+    check: After the code, Command Center shows the Sky Command card.
   - id: m01-s08
     title: Check the sky against the real sky
     who: kid
@@ -130,8 +134,9 @@ guide:
     features: [moon-phases, planets-tonight, space-station-passes, nasa-picture]
     text: >-
       Tap Sky Command. Look at today's moon: is it waxing (growing, lit on the right) or waning (shrinking, lit on
-      the left)? Tonight, go outside and check. Tap the moon row to see the next five weeks; rockets and shooting
-      stars mark launches and meteor showers.
+      the left)? Tonight, go outside and check. Then tap NASA's picture to open it, and the moon row appears. Tap it
+      to see five weeks of sky, and tap any day to learn about that night; rockets and shooting stars mark launches
+      and meteor showers.
     check: The moon on screen matches the moon in the sky, and the calendar shows five weeks with today outlined.
     bench: [test_moon_row_teaches_phase_names, test_calendar_is_always_five_weeks, test_planets_and_space_station, test_nasa_picture_parses]
   - id: m01-s09
@@ -140,8 +145,9 @@ guide:
     minutes: 5
     features: [sunrise-alarm, alarm-settings]
     text: >-
-      Pick any wake-up time, for school days, weekends or both. Ten minutes before it, the screen glows from night
-      to morning colors and a soft sound gets louder. Try it with a time two minutes from now.
+      Once you've seen the sky calendar, an Alarm button appears on the home screen. Pick any wake-up time, for
+      school days, weekends or both, and a wake-up sound. Ten minutes before it, the screen glows from night to
+      morning colors and the sound gets louder. Try it with a time two minutes from now.
     check: The screen starts glowing 10 minutes early, the alarm rings at the time you set, and Silence stops it.
     bench: [test_alarm_any_time_with_glow]
   - id: m01-s10
@@ -150,8 +156,9 @@ guide:
     minutes: 2
     features: [gear-up]
     text: >-
-      Look at the top of the home screen: it shows what to wear outside today. After the alarm, the wake-up screen
-      says it again with the reason (cold at bus time, rain after school).
+      Silencing your first alarm earns your first star, and the rest of Command Center appears. Look at the top of
+      the home screen: it shows what to wear outside today. After an alarm, the wake-up screen says it again with
+      the reason (cold at bus time, rain after school).
     check: The gear chip matches what the weather app says you'd need.
     bench: [test_gear_up_rules, test_gear_up_from_forecast]
 levels:
@@ -168,16 +175,16 @@ levels:
     evidence: device
     features: [setup-screen]
     bench: [test_l1_setup_task]
-  - id: m01-l1-alarm
-    text: Set an alarm on the alarm screen, then silence it when it rings. Try a time two minutes from now.
-    evidence: device
-    features: [alarm-settings, sunrise-alarm]
-    bench: [test_l1_alarm_task]
   - id: m01-l1-tour
     text: Take the Sky Command tour. Open NASA's picture, then tap the moon row to see the sky calendar.
     evidence: device
     features: [nasa-picture, moon-phases]
     bench: [test_l1_tour_task]
+  - id: m01-l1-alarm
+    text: Set an alarm on the alarm screen, then silence it when it rings. Try a time two minutes from now.
+    evidence: device
+    features: [alarm-settings, sunrise-alarm]
+    bench: [test_l1_alarm_task]
 - level: 2
   name: Figure it out
   summary: Spot the moon, find a planet, and catch the space station flying over.

@@ -334,11 +334,11 @@ def pass_lists(ev, s, now):
 
 TASKS = {
     "m01-l1-setup": Task(done=lambda ev, s: s.lat is not None),
-    "m01-l1-alarm": Task(done=lambda ev, s: saw(ev, "alarm-saved") and saw(ev, "alarm-silenced"),
-                         progress=lambda ev, s: (saw(ev, "alarm-saved") + saw(ev, "alarm-silenced"), 2), panel="alarmBtn"),
     "m01-l1-tour": Task(done=lambda ev, s: saw(ev, "apod") and saw(ev, "calendar"),
                         progress=lambda ev, s: (saw(ev, "apod") + saw(ev, "calendar"), 2), panel="apod",
                         extra=lambda ev, s, now: {"panel": "moonRow"} if saw(ev, "apod") else {}),
+    "m01-l1-alarm": Task(done=lambda ev, s: saw(ev, "alarm-saved") and saw(ev, "alarm-silenced"),
+                         progress=lambda ev, s: (saw(ev, "alarm-saved") + saw(ev, "alarm-silenced"), 2), panel="alarmBtn"),
     # the counts these need (3 nights, 1 planet, 1 pass) are `counter` and `target` in the mission's YAML
     "m01-l2-moon": Task(done=why_answered, panel="moonRow", form="moonspot", chance=moon_chance),
     "m01-l2-planet": Task(panel="skyList", form="planet", chance=planet_chance),

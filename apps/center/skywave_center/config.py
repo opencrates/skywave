@@ -27,7 +27,7 @@ class Alarm:
     time: str = "07:00"                 # any time the family picks, 24-hour
     days: list = field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri"])
     glow_minutes: int = 10              # sunrise glow and rising sound start this long before
-    sound: str = "chimes"               # the wake-up sound, made on the screen (ui/app.js SOUNDS); one of SOUNDS
+    sound: str = "chimes"               # the wake-up sound, played by the screen (ui/app.js SOUNDS and SONGS); one of SOUNDS
 
 
 def _known(cls, raw) -> dict:
@@ -37,7 +37,7 @@ def _known(cls, raw) -> dict:
 
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-SOUNDS = ("chimes", "birds", "beeper", "morse")
+SOUNDS = ("chimes", "birds", "beeper", "morse", "reveille", "morning", "aria", "march")   # birds and the last four are recordings
 
 
 def _ok_zone(v) -> bool:
@@ -105,7 +105,9 @@ class Settings:
     lon: float | None = None
     place: str = ""
     timezone: str = "America/Chicago"
-    alarms: list = field(default_factory=lambda: [Alarm()])     # up to MAX_ALARMS, each with its own id
+    # up to MAX_ALARMS, each with its own id. The first is off until someone sets it: a new Command Center never rings
+    # before its owner has seen the alarm screen.
+    alarms: list = field(default_factory=lambda: [Alarm(enabled=False)])
     outside_times: list = field(default_factory=lambda: ["07:30", "12:00", "15:15"])  # bus, recess, walk home
     runs: str = "normal"                # "cold", "normal" or "warm": shifts the gear-up thresholds
     share: dict = field(default_factory=lambda: {"adsb": False, "cwop": False, "sondehub": False, "wsprnet": False})
@@ -119,11 +121,13 @@ class Settings:
             raw = json.loads(path.read_text())
         except (OSError, ValueError):
             return cls()
-        old = raw.pop("alarm", None) if isinstance(raw, dict) else None     # before there were several: just one
+        if not isinstance(raw, dict):
+            return cls()
+        old = raw.pop("alarm", None)                                        # before there were several: just one
         raw = _known(cls, raw)
         alarms = raw.pop("alarms", None)
         if not isinstance(alarms, list):
-            alarms = [old if isinstance(old, dict) else {}]
+            alarms = [old] if isinstance(old, dict) else [{"enabled": False}]      # nothing saved: nothing set
         return _clean(cls(alarms=tidy_alarms([_clean(Alarm(**_known(Alarm, a)), Alarm()) for a in alarms if isinstance(a, dict)]), **raw), cls())
 
     @property

@@ -9,13 +9,14 @@ import copy
 import json
 import os
 import threading
+from datetime import timedelta
 import traceback
 from dataclasses import asdict
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import clock, feeds, play, setup, unlock
+from . import clock, feeds, play, reveal, setup, unlock
 from .config import Settings
 from .missions import MANIFESTS, m01_sky
 
@@ -24,7 +25,9 @@ DEMO_SETTINGS = Path(__file__).resolve().parents[2] / "demo-data" / "settings.js
 
 
 DEMO_ZCTA = DEMO_SETTINGS.parent / "zcta.txt"
-_demo: dict = {"settings": None}        # demo mode keeps changes in memory, so a demo run never leaves state behind
+_testing = {"until": None}   # the doctor's loading-day alarm test is ringing: it isn't the kid's own alarm
+_demo: dict = {"settings": None, "fresh": False}   # demo mode keeps changes in memory, so a demo run never leaves state behind
+# A demo shows everything Mission 1 has unless it is reset as "fresh": the way a new family's Command Center starts.
 _settings_lock = threading.Lock()       # guards the demo copy itself, briefly
 _write_lock = threading.Lock()          # one change at a time: read, change, save, with nothing in between
 
@@ -45,10 +48,18 @@ def save_settings(s: Settings) -> None:
         s.save()
 
 
-def demo_reset(configured: bool = True) -> None:
+def show_all() -> bool:
+    return feeds.demo() and not _demo["fresh"]
+
+
+def demo_reset(configured: bool = True, fresh: bool = False) -> None:
     """Demo only: back to the recorded demo day, or to a Command Center nobody has set up yet."""
     with _settings_lock:
         _demo["settings"] = Settings.load(DEMO_SETTINGS) if configured else Settings()
+        _demo["fresh"] = fresh
+        if fresh:                        # like a real new one: no alarm set
+            _demo["settings"].alarms = Settings().alarms
+    _testing["until"] = None
     m01_sky.SILENCED["by"] = None
     play.reset()
     with _cache_lock:
@@ -166,10 +177,16 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/status":
             s = settings()
-            return self._json(200, {"ok": True, "demo": feeds.demo(), "now": clock.now().isoformat(),
+            try:
+                seen = play.reveal_state(s, clock.now(), show_all())
+                activation = unlock.states(play.kit(), play.log().events(), show_all())
+            except Exception:                   # a damaged log must not stop the screen: show everything rather than nothing
+                traceback.print_exc()
+                seen, activation = reveal.ALL, unlock.states(play.kit(), [], True)
+            return self._json(200, {"reveal": seen, "ok": True, "demo": feeds.demo(), "now": clock.now().isoformat(),
                                     "configured": s.lat is not None, "timezone": s.timezone, "flip_screen": s.flip_screen,
                                     "missions": [m["mission"] for m in MANIFESTS],
-                                    "activation": {str(n): v for n, v in unlock.states(play.kit(), play.log().events()).items()},
+                                    "activation": {str(n): v for n, v in activation.items()},
                                     "names": [play.kit()["missions"][n]["name"] for n in sorted(play.kit()["missions"])]})
         if path == "/api/settings":
             return self._json(200, setup.public_form(settings()))
@@ -180,7 +197,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 now = clock.now()
                 play.note_online(now, s)
-                return self._json(200, play.progress_screen(s, now))
+                return self._json(200, play.progress_screen(s, now) | {"reveal": play.reveal_state(s, now, show_all())})
             except Exception as e:
                 traceback.print_exc()
                 return self._json(500, {"error": str(e)})
@@ -225,7 +242,7 @@ class Handler(SimpleHTTPRequestHandler):
                 s, now = settings(), clock.now()
                 ringing = m01_sky.alarm_screen(s, now)["mode"] == "ring"     # the level 1 task: silenced *when it rings*
                 out = m01_sky.silence_alarm(s, now)
-                if ringing:
+                if ringing and not (_testing["until"] and now < _testing["until"]):
                     play.device(now, "alarm-silenced")
             return self._json(200, out)
         if path in PLAY:
@@ -253,7 +270,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"flip_screen": body["flip"]})
         if path == "/api/demo/reset" and feeds.demo():
             body = self._body() or {}
-            demo_reset(configured=body.get("configured", True) is not False)
+            demo_reset(configured=body.get("configured", True) is not False, fresh=body.get("fresh") is True)
             return self._json(200, {"ok": True})
         if path in ("/api/setup", "/api/alarm/settings"):
             body = self._body()
@@ -277,7 +294,12 @@ class Handler(SimpleHTTPRequestHandler):
                             changed |= set(after) - {x.get("id") for x in sent if isinstance(x, dict)}
                         if changed:
                             m01_sky.clear_silence(changed)
-                        play.device(clock.now(), "alarm-saved")
+                        if body.get("test") is True:             # for a quarter of an hour, or until put back
+                            _testing["until"] = clock.now() + timedelta(minutes=15)
+                        elif body.get("test") is False:
+                            _testing["until"] = None
+                        else:
+                            play.device(clock.now(), "alarm-saved")
             except setup.SetupError as e:
                 return self._json(400, {"error": str(e)})
             if path == "/api/setup":

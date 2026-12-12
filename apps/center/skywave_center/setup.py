@@ -28,7 +28,7 @@ US_ZONES = [   # what a US family is likely to need, east to west
     ("Pacific/Honolulu", "Hawaii"), ("America/Puerto_Rico", "Atlantic"),
 ]
 ZONE_IDS = {z for z, _ in US_ZONES}
-GLOW_CHOICES = [0, 5, 10, 15, 20, 30]
+GLOW_CHOICES = list(range(0, 31, 5))     # the screen's slider: 0 (off) to 30 minutes, in fives
 PIN = re.compile(r"^\d{4}$")
 
 

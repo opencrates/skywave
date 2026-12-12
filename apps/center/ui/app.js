@@ -1,5 +1,7 @@
 /* Command Center touchscreen. Plain JS, no build step, so it runs as-is in Chromium on the Pi. */
 const $ = id => document.getElementById(id);
+/* Redraw only what changed, so a refresh doesn't blink or play an entrance again. */
+const paint = (el, html) => { if (el.painted !== html) { el.innerHTML = html; el.painted = html; } };
 const api = path => fetch(path).then(r => r.ok ? r.json() : Promise.reject(r.status));
 /* POST JSON; always resolves, with the server's answer (errors carry {error: "words for a person"}). */
 const post = (path, body = {}) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -59,7 +61,12 @@ const SKY_LABEL = { best: "Best night for stars: clear, little moonlight", maybe
 const GEAR_ICON = { rain: "i-umbrella", snow: "i-snow", coat: "i-jacket", jacket: "i-jacket", tshirt: "i-jacket" };
 
 /* ---- navigation ---- */
-function show(id) { for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id; }
+function show(id) {
+  if (id === "home" && !REVEAL.awake) return openCode(true);       // nothing else until the Mission 1 code is typed
+  if (id !== "sky") $("pop").hidden = true;
+  if (id !== "alarmset" && (PREVIEWING || Object.keys(PAUSED_AT).length)) { stopPreview(true); }
+  for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
+}
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) show(g.dataset.go); });
 
 /* ---- home ---- */
@@ -67,15 +74,16 @@ let MISSIONS = Array.from({ length: 12 }, (_, i) => `Mission ${i + 1}`);   // na
 let ACTIVATION = {}, NOTE = {};          // mission number -> "live" | "waiting" | "locked", from /api/status
 function drawTiles(unlocked) {
   const st = n => ACTIVATION[n] || (n <= unlocked ? "live" : "locked");
-  $("tiles").innerHTML = MISSIONS.map((name, i) => {
+  paint($("tiles"), MISSIONS.map((name, i) => {
     const n = i + 1, s = st(n);
     if (s === "live") return `<button class="tile" type="button" data-go="sky"><svg><use href="#i-moon"/></svg>${esc(name)}${starsFor(n)}</button>`;
     if (s === "waiting") return `<div class="tile waiting"><svg><use href="#i-moon"/></svg>${esc(name)}<small>${esc(NOTE[n] || "Asleep until your hardware is on")}</small><button class="plug" type="button" data-plug="${n}"${NOTE[n] ? " data-anyway" : ""}>${NOTE[n] ? "IT IS PLUGGED IN" : "PLUGGED IN"}</button></div>`;
-    return `<div class="tile locked"><svg><use href="#i-lock"/></svg>${String(n).padStart(2, "0")}</div>`;
-  }).join("");
+    return `<button class="tile locked" type="button" data-code aria-label="Mission ${n}: locked. Type its code"><svg><use href="#i-lock"/></svg>${String(n).padStart(2, "0")}</button>`;
+  }).join(""));
   $("powers").textContent = `POWERS ${MISSIONS.filter((_, i) => st(i + 1) === "live").length}/12`;
 }
 $("tiles").addEventListener("click", async e => {
+  if (e.target.closest("[data-code]")) return openCode();      // a later mission's code is typed by tapping its patch
   const b = e.target.closest("[data-plug]"); if (!b) return;
   const n = Number(b.dataset.plug);
   const r = await post("/api/ready", { mission: n, anyway: "anyway" in b.dataset });
@@ -83,23 +91,132 @@ $("tiles").addEventListener("click", async e => {
   await loadActivation();
 });
 async function loadActivation() {
-  try { const s = await api("/api/status"); ACTIVATION = s.activation || {}; } catch (e) {}
+  try { const s = await api("/api/status"); ACTIVATION = s.activation || {}; applyReveal(s.reveal); } catch (e) {}
   drawTiles(1);
 }
+/* ---- one thing at a time: what the kid has earned so far (reveal.py decides) ----
+   Command Center starts with just the code pad; each step of Mission 1 adds one thing. A part that just appeared
+   pulses until it is tapped, and says what it is. */
+let REVEAL = { awake: true, moons: true, alarm: true, more: true };     // until the server says
+let KNOWN = null;                       // what was shown last, so a new part can be announced once
+const PARTS = { moons: ["#moonRow"], alarm: ["#alarmBtn"], more: ["#logbookBtn", "#levelsBtn", "#skyStats", "#skyListPanel", "#tiles"] };
+const NEWS_OF = { moons: "New: the moon calendar", alarm: "New: your alarm clock", more: "New: logbook, levels and missions" };
+function applyReveal(next) {
+  if (!next) return;
+  const before = KNOWN; KNOWN = REVEAL = next;
+  if (!REVEAL.more && $("guBack").dataset.go === "logbook") { $("guBack").dataset.go = "home"; $("guBack").textContent = "◀ Back"; }
+  const hide = (sel, off) => { for (const el of document.querySelectorAll(sel)) el.hidden = off; };
+  hide("#alarmBtn", !REVEAL.alarm);
+  hide("#logbookBtn, #levelsBtn, #skyStats, #skyListPanel, #tiles, #powers", !REVEAL.more);
+  hide("#moonRow", !REVEAL.moons);
+  $("sky").classList.toggle("full", REVEAL.more);       // tonight's moon fills the side until the rest arrives
+  if (!REVEAL.more) { $("news").hidden = true; $("gearChip").hidden = true; }
+  if (!before) return;
+  for (const [k, sels] of Object.entries(PARTS)) {
+    if (REVEAL[k] && !before[k]) {
+      for (const sel of sels) for (const el of document.querySelectorAll(sel)) el.classList.add("fresh");
+      cheer([NEWS_OF[k]]);
+      if (k === "more") loadGear();
+    }
+  }
+}
+document.addEventListener("click", e => { const f = e.target.closest(".fresh"); if (f) f.classList.remove("fresh"); }, true);
+
+/* ---- the reveal: a right code breaks the keypad apart, each mission in its own way ----
+   The screen underneath changes at once; what flies apart is a copy laid on top, which lets taps through. */
+const CODE_FX = { 1: "explode", 2: "takeoff", 3: "rain", 4: "dissolve", 5: "spiral", 6: "ripple",
+                  7: "switch-off", 8: "shrink", 9: "warp", 10: "crumble", 11: "flip", 12: "scatter" };
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* One piece's way out. p: its place (dx, dy from the pad's middle), its turn (i), and two numbers of chance. */
+const FX = {
+  explode: p => [[{ transform: "none", opacity: 1 }, { transform: "scale(.82)", offset: .14 }, { transform: `translate(${p.dx * 3}px, ${p.dy * 3}px) rotate(${(p.a - .5) * 500}deg) scale(1.35)`, opacity: 1, offset: .6 },
+    { transform: `translate(${p.dx * 6}px, ${p.dy * 6}px) rotate(${(p.a - .5) * 1000}deg) scale(1.7)`, opacity: 0 }], 0, 1100, "cubic-bezier(.25,.55,.45,1)"],
+  takeoff: p => [[{ transform: "none" }, { transform: "translate(-24px, 14px) rotate(-6deg)", offset: .25 }, { transform: "translate(1100px, -760px) rotate(28deg) scale(.6)", opacity: 0 }], p.i * 55, 800, "cubic-bezier(.5,0,.9,.5)"],
+  rain: p => [[{ transform: "none" }, { transform: "scale(.55, 1.5)", offset: .2 }, { transform: "translate(0, 820px) scale(.35, 2.2)", opacity: .2 }], p.a * 500, 650, "cubic-bezier(.55,0,1,.45)"],
+  dissolve: p => [[{ filter: "blur(0)", opacity: 1, transform: "none" }, { filter: "blur(16px)", opacity: 0, transform: `translate(${(p.a - .5) * 40}px, ${(p.b - .5) * 40}px) scale(1.25)` }], p.b * 650, 650, "ease-in-out"],
+  spiral: p => [[{ transform: "none" }, { transform: `translate(${-p.dx * .4 - p.dy}px, ${-p.dy * .4 + p.dx}px) rotate(220deg) scale(.7)`, offset: .5 }, { transform: `translate(${-p.dx}px, ${-p.dy}px) rotate(620deg) scale(0)`, opacity: 0 }], p.i * 20, 1000, "ease-in"],
+  ripple: p => [[{ transform: "none" }, { transform: "scale(1.35)", offset: .35 }, { transform: "scale(0)", opacity: 0 }], Math.hypot(p.dx, p.dy) * 2.4, 560, "ease-in-out"],
+  "switch-off": p => [[{ transform: "none", filter: "brightness(1)" }, { transform: `translate(0, ${-p.dy}px) scale(1.15, .05)`, filter: "brightness(3)", offset: .55 }, { transform: `translate(${-p.dx}px, ${-p.dy}px) scale(.02, .02)`, opacity: 0, filter: "brightness(4)" }], 0, 800, "cubic-bezier(.6,0,.4,1)"],
+  shrink: p => [[{ transform: "none" }, { transform: "scale(1.25)", offset: .35 }, { transform: "scale(0)", opacity: 0 }], p.i * 95, 300, "ease-in"],
+  warp: p => [[{ transform: "none" }, { transform: `translate(${p.dx * 3}px, ${p.dy * 3}px) scale(6)`, opacity: 0 }], p.a * 220, 800, "cubic-bezier(.6,0,.9,.4)"],
+  crumble: p => [[{ transform: "none" }, { transform: `translate(${(p.a - .5) * 14}px, 6px) rotate(${(p.b - .5) * 14}deg)`, offset: .2 }, { transform: `translate(${(p.a - .5) * 160}px, 760px) rotate(${(p.b - .5) * 220}deg)`, opacity: .6 }], (200 - p.dy) * 1.3 + p.a * 120, 800, "cubic-bezier(.5,0,1,.6)"],
+  flip: p => [[{ transform: "perspective(500px) rotateY(0)" }, { transform: "perspective(500px) rotateY(90deg) scale(.9)", opacity: 0 }], p.i * 70, 340, "ease-in"],
+  scatter: p => [[{ transform: "none" }, { transform: "scale(.85)", offset: .2 }, { transform: `translate(${Math.cos(p.a * 6.3) * 900}px, ${Math.sin(p.a * 6.3) * 640}px) rotate(${(p.b - .5) * 200}deg)`, opacity: 0 }], p.b * 260, 700, "cubic-bezier(.5,0,.8,.3)"],
+};
+/* Call while the code screen is still up (it copies what is there). Returns how long it runs, in ms. */
+function codeEffect(mission, digits) {
+  const name = CODE_FX[mission];
+  if (!name || calm() || $("code").hidden) return 0;
+  const stage = $("stage");
+  const at = el => { let x = 0, y = 0; for (let e = el; e && e !== stage; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+  const layer = document.createElement("div"), curtain = document.createElement("div");
+  layer.className = "fx"; layer.dataset.fx = name; layer.setAttribute("aria-hidden", "true"); curtain.className = "fx-curtain"; layer.append(curtain);
+  const pad = at($("pad")), show = at($("codeShow")), cx = pad.x + pad.w / 2, cy = pad.y + pad.h / 2;
+  const typed = [...digits].map((d, j) => { const b = document.createElement("b"); b.textContent = d; b.className = "fx-digit"; return { node: b, x: show.x + show.w / 2 + (j - digits.length / 2) * 50, y: show.y, w: 50, h: show.h }; });
+  const keys = [...$("pad").children].map(k => ({ node: k.cloneNode(true), ...at(k) }));
+  let total = 0;
+  [...typed, ...keys].forEach((piece, i) => {
+    const box = document.createElement("div");
+    box.className = "fx-piece"; box.append(piece.node);
+    Object.assign(box.style, { left: piece.x + "px", top: piece.y + "px", width: piece.w + "px", height: piece.h + "px" });
+    layer.append(box);
+    const [frames, delay, duration, easing] = FX[name]({ i, dx: piece.x + piece.w / 2 - cx, dy: piece.y + piece.h / 2 - cy, a: Math.random(), b: Math.random() });
+    box.animate(frames, { delay, duration, easing, fill: "both" });
+    total = Math.max(total, delay + duration);
+  });
+  curtain.animate([{ opacity: 1 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: Math.max(600, total * .75), fill: "both" });
+  if (name === "explode") {                                            // a flash and a shock ring from the middle
+    const ring = document.createElement("div"); ring.className = "fx-flash"; ring.style.left = cx + "px"; ring.style.top = cy + "px"; layer.append(ring);
+    ring.animate([{ transform: "translate(-50%, -50%) scale(.05)", opacity: 0 }, { opacity: 1, offset: .18 }, { transform: "translate(-50%, -50%) scale(3)", opacity: 0 }], { delay: 120, duration: 750, easing: "ease-out", fill: "both" });
+  }
+  stage.append(layer);
+  setTimeout(() => layer.remove(), total + 80);
+  return total;
+}
+/* A short entrance for what was under the keypad. */
+function arrive(el, delay = 0) {
+  if (!el || calm()) return;
+  el.animate([{ transform: "scale(.86)", opacity: 0 }, { transform: "scale(1.02)", opacity: 1, offset: .7 }, { transform: "none", opacity: 1 }], { duration: 520, delay, easing: "ease-out", fill: "backwards" });
+}
+
 /* ---- mission code pad ---- */
-let CODE = "";
-function openCode() { CODE = ""; $("codeShow").innerHTML = "&nbsp;"; $("codeSay").textContent = "Type the code from your mission book."; show("code"); }
+let CODE = "", FIRST_CODE = false;       // FIRST_CODE: Mission 1's, before anything else is on the screen
+function openCode(first = false) {
+  FIRST_CODE = first === true; CODE = ""; drawCode();
+  $("codeSay").textContent = FIRST_CODE ? "Type your Mission 1 code from the mission book." : "Type the code from your mission book.";
+  $("codeBack").hidden = FIRST_CODE;
+  $("codeGrown").hidden = !FIRST_CODE;           // grown-ups can still get to setup from the very first screen
+  show("code");
+}
 $("pad").addEventListener("click", async e => {
   const k = e.target.closest("[data-k]")?.dataset.k; if (!k) return;
   if (k === "del") CODE = CODE.slice(0, -1);
   else if (k === "go") {
     if (!CODE) return;
-    const r = await post("/api/unlock", { code: CODE });
+    const typed = CODE, before = { ...ACTIVATION };
+    const r = await post("/api/unlock", { code: typed });
+    CODE = "";
     $("codeSay").textContent = r.data.say || r.data.error || "Try again.";
-    if (r.ok) { CODE = ""; await loadActivation(); } else CODE = "";
-  } else if (CODE.length < 6) CODE += k;
-  $("codeShow").textContent = CODE || "\u00a0";
+    if (r.ok) {
+      await loadActivation();
+      const n = r.data.mission;
+      if (before[n] !== "live" && before[n] !== "waiting") return revealFrom(n, typed, r.data.say);      // newly woken
+    } else shake($("codeShow"));
+  } else if (k !== "go" && k !== "del" && CODE.length < 6) CODE += k;
+  drawCode();
 });
+function drawCode() { paint($("codeShow"), [...CODE].map(d => `<i>${d}</i>`).join("") || "&nbsp;"); }
+function shake(el) { if (!calm()) el.animate([0, -14, 12, -9, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 380 }); }
+function revealFrom(mission, digits, say) {
+  paint($("codeShow"), "&nbsp;");
+  const ms = codeEffect(mission, digits);
+  show("home"); refreshAll();
+  if (!ms) return cheer([say]);
+  tone(.1, 196, .5);                                                          // a low thump, then the cheer's two notes
+  const tile = [...$("tiles").children][mission - 1];
+  arrive(mission === 1 ? $("feature") : tile, ms * .3);
+  setTimeout(() => cheer([say]), ms * .8);
+}
 $("feature").addEventListener("click", () => show("sky"));
 function tick() {
   $("clock").textContent = "COMMAND CENTER · " + now().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz.zone });
@@ -110,7 +227,7 @@ async function loadGear() {
   try {
     const g = await api("/api/gear");
     const has = !!(g.items && g.items.length);
-    $("gearChip").hidden = !has;
+    $("gearChip").hidden = !has || !REVEAL.more;
     if (!has) { $("wakeGear").innerHTML = ""; return; }
     const icon = GEAR_ICON[g.icon] || "i-jacket";
     $("gearChip").innerHTML = `<svg><use href="#${icon}"/></svg>${esc(g.chip)}`;
@@ -128,7 +245,7 @@ document.addEventListener("click", e => { const o = e.target.closest("[data-open
 /* ---- alarm settings: the kid's own; no PIN. Up to five alarms (school days, weekends, late-start Fridays...),
    each on or off. Every change saves itself a moment later: there's no Save button to forget. ---- */
 const DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const SOUND_NAMES = { chimes: "Chimes", birds: "Birdsong", beeper: "Beeper", morse: "Morse code" };
+const SOUND_NAMES = { chimes: "Chimes", birds: "Birdsong", beeper: "Beeper", morse: "Morse code", reveille: "Reveille", morning: "Morning Mood", aria: "Bach piano", march: "Brass march" };
 let ALARMS = [], PICKED = 0, MAX_ALARMS = 5, GLOWS = [0, 5, 10, 15, 20, 30], SOUND_CHOICES = Object.keys(SOUND_NAMES), SLOTS = {}, SAVING = null;
 const cap = d => d[0].toUpperCase() + d.slice(1, 3);
 function daysText(days) {
@@ -145,22 +262,23 @@ const picked = () => ALARMS[PICKED];
 
 /* A wheel: drag it up or down (it keeps going a little when flicked, then settles on a number), tap the
    number above or below, or use the arrow keys. Wraps around, like a real one. */
-function wheel(el, onSet) {
+function wheel(el, onSet, wrap = true) {          // wrap: false for a short list like AM/PM, with nothing past either end
   const H = 96, w = { values: [0], pos: 0, anim: 0, ctx: null, pending: null };
   el.innerHTML = "<span></span>".repeat(5);
   const items = [...el.children];
   const mod = i => ((i % w.values.length) + w.values.length) % w.values.length;
+  const inside = p => wrap ? p : Math.max(0, Math.min(w.values.length - 1, p));
   w.fmt = v => String(v);
   w.draw = () => {
     const base = Math.round(w.pos);
     items.forEach((s, k) => {
       const i = base + k - 2, d = i - w.pos, a = Math.min(1, Math.abs(d));
-      s.textContent = w.fmt(w.values[mod(i)]);
+      s.textContent = wrap || (i >= 0 && i < w.values.length) ? w.fmt(w.values[mod(i)]) : "";
       s.style.transform = `translateY(${d * H}px) scale(${1 - .3 * a})`;
       s.style.opacity = 1 - .55 * a;
     });
-    const v = w.values[mod(Math.round(w.pos))];
-    el.setAttribute("aria-valuetext", w.fmt(v)); el.setAttribute("aria-valuenow", v);
+    const at = mod(Math.round(w.pos)), v = w.values[at];
+    el.setAttribute("aria-valuetext", w.fmt(v)); el.setAttribute("aria-valuenow", Number.isFinite(+v) ? v : at);     // AM/PM: its place
   };
   /* A spin belongs to the alarm it started on (ctx). Showing another alarm mid-spin finishes the spin for
      the first one at once, so it lands on the right alarm and nothing carries over to the next. */
@@ -170,6 +288,7 @@ function wheel(el, onSet) {
     commit(); drag = null; w.ctx = ctx; w.values = values; w.pos = Math.max(0, values.indexOf(v)); w.draw();
   };
   const settle = (target, ctx = w.ctx) => {
+    target = inside(target);
     cancelAnimationFrame(w.anim);
     w.pending = { target, ctx };
     const from = w.pos, t0 = performance.now(), len = Math.min(450, 120 + 90 * Math.abs(target - from));
@@ -190,7 +309,7 @@ function wheel(el, onSet) {
     if (!drag) return;
     const y = toStage(e.clientX, e.clientY).y;
     drag.moved = Math.max(drag.moved, Math.abs(y - drag.y));
-    w.pos = drag.pos - (y - drag.y) / H; w.draw();
+    w.pos = inside(drag.pos - (y - drag.y) / H); w.draw();
     drag.track = [...drag.track.slice(-4), [e.timeStamp, y]];
   });
   const end = e => {
@@ -226,6 +345,7 @@ function wheel(el, onSet) {
 const MINUTES = [...Array(12).keys()].map(i => i * 5), HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const hourWheel = wheel($("alHour"), (h, a) => { if (!a) return; const m = toMin(a.time); setTime(a, (h % 12 + (m >= 720 ? 12 : 0)) * 60 + m % 60); });
 const minWheel = wheel($("alMin"), (mm, a) => { if (!a) return; const m = toMin(a.time); setTime(a, m - m % 60 + mm); });
+const ampmWheel = wheel($("alAmpm"), (p, a) => { if (!a) return; const m = toMin(a.time); if ((p === "PM") !== (m >= 720)) setTime(a, m + 720); }, false);
 minWheel.fmt = v => String(v).padStart(2, "0");
 function setTime(a, m) { if (hhmm(m) === a.time || !ALARMS.includes(a)) return; a.time = hhmm(m); changed(); }
 const ODD = new WeakMap();                  // an alarm's minutes or glow from before, off the usual steps: kept on offer
@@ -243,7 +363,7 @@ async function openAlarm() {
 }
 function drawAlarm() {
   const was = document.activeElement, key = was && $("alarmset").contains(was)   // keep the keyboard where it was
-    ? ["day", "glow", "sound", "slot", "slotOn", "preset", "ampm"].map(k => was.dataset[k] !== undefined ? `[data-${k.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}="${was.dataset[k]}"]` : "").find(Boolean) || (was.id ? "#" + was.id : null) : null;
+    ? ["day", "sound", "slot", "slotOn"].map(k => was.dataset[k] !== undefined ? `[data-${k.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}="${was.dataset[k]}"]` : "").find(Boolean) || (was.id ? "#" + was.id : null) : null;
   drawAlarmNow();
   if (key && document.activeElement !== was) { const again = $("alarmset").querySelector(key); if (again) again.focus(); }
 }
@@ -258,14 +378,17 @@ function drawAlarmNow() {
   const plus = (list, ...more) => [...new Set([...list, ...more.filter(x => typeof x === "number")])].sort((x, y) => x - y);
   hourWheel.set(HOURS, Math.floor(m / 60) % 12 || 12, a);
   minWheel.set(plus(MINUTES, mm, odd.min), mm, a);          // 6:43 from before stays on offer, even after moving off it
-  for (const b of document.querySelectorAll("[data-ampm]")) b.setAttribute("aria-pressed", (b.dataset.ampm === "PM") === (m >= 720));
+  ampmWheel.set(["AM", "PM"], m >= 720 ? "PM" : "AM", a);
   $("alOn").setAttribute("aria-checked", a.enabled);
   $("alState").textContent = !a.enabled ? "Off" : !a.days.length ? "On, but no days picked" : SLOTS[a.id] ? `Rings ${fmtDay(SLOTS[a.id])} ${fmtTime(SLOTS[a.id])}` : "On";
   $("alRemove").hidden = ALARMS.length < 2;
   $("alRemove").textContent = $("alRemove").dataset.sure ? "Tap again to remove" : "Remove";
   $("alDays").innerHTML = DAY_NAMES.map(d => `<button type="button" class="opt" data-day="${d}" aria-pressed="${a.days.includes(d)}">${cap(d)}</button>`).join("");
-  $("alGlow").innerHTML = plus(GLOWS, a.glow_minutes).map(g => `<button type="button" class="opt" data-glow="${g}" aria-pressed="${a.glow_minutes === g}">${g ? g + " min" : "Off"}</button>`).join("");
-  $("alSound").innerHTML = SOUND_CHOICES.map(x => `<button type="button" class="opt" data-sound="${x}" aria-pressed="${a.sound === x}">${SOUND_NAMES[x] || x}</button>`).join("");
+  drawGlow(a.glow_minutes);
+  $("alSound").innerHTML = SOUND_CHOICES.map(x => `<button type="button" class="opt" data-sound="${x}" aria-pressed="${a.sound === x}"></button>`).join("");
+  if (PREVIEWING && PREVIEWING !== a.sound) stopPreview();                     // another sound is chosen now
+  for (const name of Object.keys(PAUSED_AT)) if (name !== a.sound) delete PAUSED_AT[name];
+  drawPlayButton();
 }
 /* Saves a moment after the last change, so sliding across the days is one save, not seven. Saves go one at a
    time, in order, each sending everything as it is then: a later change can never be overwritten by an earlier
@@ -289,7 +412,36 @@ function saveAlarms() {
     if (!$("alarmset").hidden) drawAlarm();
   }));
 }
-$("alBack").addEventListener("click", () => { hourWheel.finish(); minWheel.finish(); if (SAVING) saveAlarms(); show("home"); });
+const finishWheels = () => { hourWheel.finish(); minWheel.finish(); ampmWheel.finish(); };
+$("alBack").addEventListener("click", () => { finishWheels(); if (SAVING) saveAlarms(); show("home"); });
+
+/* The sunrise glow: a slider across the row, off to 30 minutes in fives. Drag or tap anywhere on it. */
+function drawGlow(mins) {
+  const el = $("alGlow"), f = Math.max(0, Math.min(30, mins)) / 30;
+  el.style.setProperty("--at", f);
+  el.setAttribute("aria-valuenow", mins); el.setAttribute("aria-valuetext", mins ? `${mins} minutes` : "off");
+  $("glowSays").textContent = mins;                                            // the number rides in the handle
+}
+function glowAt(e) {       // the minutes under a finger, to the nearest five
+  const el = $("alGlow"), r = el.getBoundingClientRect();
+  const a = toStage(e.clientX, e.clientY).x, left = toStage(r.left, r.top).x, right = toStage(r.right, r.bottom).x;
+  const f = (a - Math.min(left, right) - 34) / (Math.abs(right - left) - 68);        // where the handle's middle can go
+  return Math.round(Math.max(0, Math.min(1, f)) * 6) * 5;
+}
+let SLIDING = null;              // the alarm a slide started on: it lands there, whatever is picked by the time it ends
+function setGlow(mins, a = picked()) {
+  if (!a || !ALARMS.includes(a)) return;
+  if (a.glow_minutes !== mins) { a.glow_minutes = mins; changed(); } else drawAlarm();
+}
+$("alGlow").addEventListener("pointerdown", e => { if (!picked()) return; e.preventDefault(); SLIDING = picked(); $("alGlow").setPointerCapture(e.pointerId); drawGlow(glowAt(e)); });
+$("alGlow").addEventListener("pointermove", e => { if (SLIDING) drawGlow(glowAt(e)); });
+$("alGlow").addEventListener("pointerup", e => { const a = SLIDING; SLIDING = null; if (a) setGlow(glowAt(e), a); });
+$("alGlow").addEventListener("pointercancel", () => { SLIDING = null; if (picked()) drawGlow(picked().glow_minutes); });
+$("alGlow").addEventListener("keydown", e => {
+  const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key], a = picked();
+  if (!step || !a) return;
+  e.preventDefault(); setGlow(Math.max(0, Math.min(30, Math.round(a.glow_minutes / 5) * 5 + step)));
+});
 
 /* Days: tap one, or put a finger down and slide across to turn several on (or off) in one go. */
 let PAINT = null;
@@ -310,19 +462,17 @@ function paintDay(d) {
 }
 $("alarmset").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "alNew") { hourWheel.finish(); minWheel.finish(); ALARMS.push({ enabled: true, time: "07:00", days: [], glow_minutes: 10, sound: "chimes" }); PICKED = ALARMS.length - 1; return changed(); }
-  if (b.dataset.slot) { hourWheel.finish(); minWheel.finish(); PICKED = +b.dataset.slot; delete $("alRemove").dataset.sure; return drawAlarm(); }
+  if (b.id === "alNew") { finishWheels(); ALARMS.push({ enabled: true, time: "07:00", days: [], glow_minutes: 10, sound: "chimes" }); PICKED = ALARMS.length - 1; return changed(); }
+  if (b.dataset.slot) { finishWheels(); PICKED = +b.dataset.slot; delete $("alRemove").dataset.sure; return drawAlarm(); }
   if (b.dataset.slotOn) { const a = ALARMS[+b.dataset.slotOn]; a.enabled = !a.enabled; return changed(); }
   const a = picked(); if (!a) return;
   if (b.dataset.day) { if (e.detail === 0) { PAINT = !a.days.includes(b.dataset.day); paintDay(b.dataset.day); PAINT = null; } return; }   // keyboard; touch is above
   if (b.id === "alOn") a.enabled = !a.enabled;
-  else if (b.dataset.ampm) { const m = toMin(a.time); if ((b.dataset.ampm === "PM") === (m >= 720)) return; a.time = hhmm(m + 720); }
-  else if (b.dataset.preset) a.days = { weekdays: DAY_NAMES.slice(0, 5), weekends: DAY_NAMES.slice(5), all: [...DAY_NAMES] }[b.dataset.preset];
-  else if (b.dataset.glow) a.glow_minutes = +b.dataset.glow;
-  else if (b.dataset.sound) { a.sound = b.dataset.sound; playSound(b.dataset.sound, .25, true); }   // a taste of it
+  else if (b.dataset.sound && a.sound === b.dataset.sound) return PREVIEWING === a.sound ? stopPreview() : previewSound(a.sound);
+  else if (b.dataset.sound) a.sound = b.dataset.sound;
   else if (b.id === "alRemove") {
     if (!b.dataset.sure) { b.dataset.sure = "1"; return drawAlarm(); }
-    hourWheel.finish(); minWheel.finish();
+    finishWheels();
     ALARMS.splice(PICKED, 1); PICKED = Math.max(0, PICKED - 1);
   }
   else return;
@@ -371,22 +521,34 @@ $("setupSave").addEventListener("click", async () => {
   const r = await post("/api/setup", body);
   if (!r.ok) { $("setupMsg").textContent = r.data.error || "Couldn't save. Try again."; return; }
   FORM = r.data; tz.zone = FORM.timezone;
-  show("home"); refreshAll();
+  await loadActivation(); show("home"); refreshAll();
 });
 const OPEN = { code: openCode, alarmset: openAlarm, setup: openSetup, levels: openLevels, logbook: openLogbook, grownup: openGrownup };
 
 /* ---- sky command ---- */
 let SKY = null;
 async function loadSky() {
-  try { SKY = await api("/api/sky"); } catch (e) { $("featureSub").textContent = e === 409 ? "A grown-up needs to finish setup" : "Sky data is loading"; return; }
+  try { SKY = await api("/api/sky"); } catch (e) {
+    $("featureSub").textContent = e === 409 ? "A grown-up needs to finish setup" : "Sky data is loading";
+    $("featureWeather").hidden = true;                  // old weather must not pass for now
+    return;
+  }
   const m = SKY.moon, p = (SKY.planets || [])[0], iss = (SKY.iss || [])[0];
   $("featureBig").textContent = `Moon ${Math.round(m.illumination * 100)}%`;
+  const tonight = m.row.find(r => r.today) || m;
+  paint($("moonNow"), `${moonSvg(tonight.illumination, tonight.waxing)}<div><span class="list-title">THE MOON TODAY</span><b>${esc(m.name)}</b><span>${Math.round(m.illumination * 100)}% lit</span></div>`);
   $("featureSub").textContent = [m.name, p && `${p.name} up tonight`].filter(Boolean).join(" · ");
+  paint($("featureMoon"), moonSvg(m.illumination, m.waxing));
+  const w = SKY.now;
+  $("featureWeather").hidden = !w;
+  if (w) paint($("featureWeather"), `<svg role="img" aria-label="${esc(w.sky)}"><use href="#w-${esc(w.icon)}"/></svg><b>${esc(w.temp_f)}°F</b><span>${esc(w.sky)}</span>`);
 
   const a = SKY.apod;
   const img = a && a.media_type === "image" ? safeUrl(a.url) : "";
-  $("apod").innerHTML = (img ? `<img src="${esc(img)}" alt="${esc(a.alt)}">` : "")
-    + `<span class="cap"><span class="list-title">NASA PICTURE OF THE DAY</span><b>${esc(a ? a.title : "Today's picture hasn't arrived yet")}</b></span>`;
+  paint($("apod"), (img ? `<img src="${esc(img)}" alt="${esc(a.alt)}">` : "")
+    + `<span class="cap"><span class="list-title">NASA PICTURE OF THE DAY</span><b>${esc(a ? a.title : "Today's picture hasn't arrived yet")}</b></span>`);
+  const shownImg = $("apod").querySelector("img");
+  if (shownImg) shownImg.onerror = () => { $("apod").painted = null; };       // it didn't load: draw it again next time
 
   const t = SKY.tonight, sa = SKY.sun_activity;
   const stats = [
@@ -394,7 +556,7 @@ async function loadSky() {
     [sa.kp == null ? "--" : sa.kp < 4 ? "Quiet" : sa.kp < 5 ? "Active" : "Storm", `SUN · AURORA ${(sa.aurora || "--").toUpperCase()}`],
     [t.temp_f == null ? "--" : `${t.temp_f}°F`, `${t.at === "now" ? "NOW" : "8 PM"}: ${(t.gear || []).slice(0, 2).join(", ").toUpperCase() || "--"}`],
   ];
-  $("skyStats").innerHTML = stats.map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  paint($("skyStats"), stats.map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join(""));
 
   const items = [];
   if (p) items.push(`${p.name}: ${p.direction === "S" ? "south" : p.direction}, until ${fmtTime(p.to)}`);
@@ -404,39 +566,75 @@ async function loadSky() {
   if (iss) items.push(`Space station: ${fmtDay(iss.start)} ${fmtTime(iss.start)}, from the ${iss.from}`);
   const met = (SKY.meteors || [])[0];
   if (met) items.push(`${met.name} meteors peak ${fmtDate(met.peak)}`);
-  $("skyList").innerHTML = items.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("");
+  paint($("skyList"), items.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join(""));
 
-  $("moonItems").innerHTML = m.row.map(r => `<span class="moon-day${r.today ? " today" : ""}">${moonSvg(r.illumination, r.waxing)}<b>${esc(r.name)}</b>${r.today ? "Today · " + Math.round(r.illumination * 100) + "%" : esc(fmtDate(r.date))}</span>`).join("");
+  paint($("moonItems"), m.row.map(r => `<span class="moon-day${r.today ? " today" : ""}">${moonSvg(r.illumination, r.waxing)}<b>${esc(r.name)}</b>${r.today ? "Today · " + Math.round(r.illumination * 100) + "%" : esc(fmtDate(r.date))}</span>`).join(""));
 }
 
-function pop(title, html) { $("popTitle").textContent = title; $("popBody").innerHTML = html; $("pop").hidden = false; }
-$("pop").addEventListener("click", () => { $("pop").hidden = true; });
+/* The full-screen view. A picture closes with a tap anywhere; a sticky one (the calendar, where taps pick days) only
+   with its Close button. */
+function pop(title, html, hint = "") {
+  $("popTitle").textContent = title; $("popBody").innerHTML = html;
+  $("popHint").textContent = hint || "TAP TO CLOSE"; $("popClose").hidden = !hint; $("pop").classList.toggle("sticky", !!hint);
+  $("pop").hidden = false;
+}
+$("pop").addEventListener("click", e => { if (!$("pop").classList.contains("sticky") || e.target.closest("#popClose")) $("pop").hidden = true; });
 $("apod").addEventListener("click", () => {
-  const a = SKY && SKY.apod; if (!a) return;
-  sawIt("apod");
+  if (!SKY) return;
+  sawIt("apod");                  // a day without a picture still counts: the next step never waits on NASA
+  const a = SKY.apod;
+  if (!a) return pop("NASA PICTURE OF THE DAY", `<p class="pop-none">Today's picture isn't here yet. It comes over Wi-Fi, so look again later.</p>`);
   const big = a.media_type === "image" ? safeUrl(a.hdurl) || safeUrl(a.url) : "";
   const words = String(a.explanation || "").split(". ").slice(0, 2).join(". ").replace(/\.?$/, ".");
   pop("NASA PICTURE OF THE DAY", `<div class="pop-img">${big ? `<img src="${esc(big)}" alt="${esc(a.alt)}">` : ""}<span class="cap"><b>${esc(a.title)}</b><span>${esc(words)} ${a.credit ? "Credit: " + esc(a.credit) : "From NASA's Astronomy Picture of the Day."}</span></span></div>`);
 });
+/* The sky calendar. The bottom row explains the marks; tap a day and it tells about that night instead. */
+let CAL = null, CAL_DAY = null;
+const ymdDate = ymd => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d); };
+const calKey = () => `<div class="cal-key"><span>${SKY_MARK.best} Clear and dark: best for stars</span><span>${SKY_MARK.maybe} Dark, clouds not forecast yet</span><span>${SKY_MARK.cloudy} Dark but cloudy</span><span>${EV.meteor} Meteors</span><span>${EV.rocket} Rocket</span></div>`;
+function dayDetail(d) {
+  const when = ymdDate(d.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const changing = d.illumination > .02 && d.illumination < .98 ? (d.waxing ? ", getting bigger" : ", getting smaller") : "";
+  const notes = [];
+  if (SKY_MARK[d.mark]) notes.push(SKY_LABEL[d.mark]);
+  else if (!d.past && !d.dark && d.moonlight != null) notes.push("Moonlight in the evening: faint stars are harder to see");
+  for (const s of d.showers || []) notes.push(`${s} meteors peak`);
+  const flights = d.launches || [], room = Math.max(1, 3 - notes.length);      // three lines fit: say how many more
+  flights.slice(0, room).forEach((l, i) => {
+    const more = i === room - 1 && flights.length > room ? ` (+${flights.length - room} more)` : "";
+    notes.push(`Rocket ${fmtTime(l.at)}${more}: ${l.name}`);
+  });
+  return `<div class="cal-day">${moonSvg(d.illumination, d.waxing, "m")}<div><b>${d.today ? "Today, " : ""}${esc(when)}</b>`
+    + `<span>${esc(d.name)} · ${Math.round(d.illumination * 100)}% lit${changing}</span></div><ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>`;
+}
+$("popBody").addEventListener("click", e => {
+  const cell = e.target.closest("[data-day]"); if (!cell || !CAL) return;
+  const i = +cell.dataset.day; CAL_DAY = CAL_DAY === i ? null : i;          // the same day again: back to the marks
+  for (const b of $("popBody").querySelectorAll("[data-day]")) b.setAttribute("aria-pressed", +b.dataset.day === CAL_DAY);
+  $("calFoot").innerHTML = CAL_DAY == null ? calKey() : dayDetail(CAL.days[CAL_DAY]);
+});
 $("moonRow").addEventListener("click", async () => {
   let c; try { c = await api("/api/calendar"); } catch (e) { return; }
   sawIt("calendar");
+  CAL = c; CAL_DAY = null;
   const dows = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map(d => `<span class="dow">${d}</span>`).join("");
   const cells = c.days.map((d, i) => {
     const [y, mo, da] = d.date.split("-").map(Number);
     const label = i === 0 || da === 1 ? `<small>${new Date(y, mo - 1, da).toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</small>${da}` : da;
     const mark = SKY_MARK[d.mark] ? d.mark : "", cls = ["d", mark, d.past && "past", d.today && "today"].filter(Boolean).join(" ");
-    return `<span class="${cls}">${moonSvg(d.illumination, d.waxing, "m")}<span>${label}</span><span class="evs">${mark ? `<span class="mkw" role="img" aria-label="${SKY_LABEL[mark]}">${SKY_MARK[mark]}</span>` : ""}${d.events.map(e => EV[e] || "").join("")}</span></span>`;
+    return `<button type="button" class="${cls}" data-day="${i}" aria-pressed="false">${moonSvg(d.illumination, d.waxing, "m")}<span>${label}</span><span class="evs">${mark ? `<span class="mkw" role="img" aria-label="${SKY_LABEL[mark]}">${SKY_MARK[mark]}</span>` : ""}${d.events.map(e => EV[e] || "").join("")}</span></button>`;
   }).join("");
   pop(`SKY CALENDAR · ${fmtDate(c.start).toUpperCase()} – ${fmtDate(c.end).toUpperCase()}`,
-    `<div class="cal-wrap"><div class="cal">${dows}${cells}</div><div class="cal-key"><span>${SKY_MARK.best} Clear and dark: best for stars</span><span>${SKY_MARK.maybe} Dark, clouds not forecast yet</span><span>${SKY_MARK.cloudy} Dark but cloudy</span><span>${EV.meteor} Meteors</span><span>${EV.rocket} Rocket</span></div></div>`);
+    `<div class="cal-wrap"><div class="cal">${dows}${cells}</div><div class="cal-foot" id="calFoot" aria-live="polite">${calKey()}</div></div>`, "TAP A DAY TO SEE MORE");
 });
 
 /* ---- bedside alarm: any time you set; glow and rising sound for the last 10 minutes ---- */
 const GLOW = [[0, [5, 5, 10]], [.35, [42, 22, 64]], [.6, [196, 84, 58]], [.8, [246, 166, 90]], [1, [159, 211, 255]]];
 const mix = t => { for (let i = 1; i < GLOW.length; i++) { const [t1, c1] = GLOW[i], [t0, c0] = GLOW[i - 1]; if (t <= t1) { const k = (t - t0) / (t1 - t0); return c0.map((v, j) => Math.round(v + (c1[j] - v) * k)); } } return GLOW.at(-1)[1]; };
-/* The wake-up sounds, made here (no sound files): each is a list of notes [start s, length s, Hz, to Hz, wave].
-   Morse code spells WAKE UP, the radio way: a dot is 80 ms, a dash three dots. */
+/* Some wake-up sounds are recordings (public domain or CC0: sounds/CREDITS.md). The others are made here, each a
+   list of notes [start s, length s, Hz, to Hz, wave]. Morse code spells WAKE UP, the radio way: a dot is 80 ms, a
+   dash three dots. A recording that can't play falls back to made notes: an alarm is never silent. */
+const SONGS = { birds: "sounds/birds.mp3", reveille: "sounds/reveille.mp3", morning: "sounds/morning.mp3", aria: "sounds/aria.mp3", march: "sounds/march.mp3" };
 const morse = (text, hz = 640, dot = .08) => {
   const code = { W: ".--", A: ".-", K: "-.-", E: ".", U: "..-", P: ".--." }, out = []; let t = 0;
   for (const word of text.split(" ")) {
@@ -460,7 +658,94 @@ function tone(vol, freq = 523, len = 1.1) {        // one soft note: reminders a
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + len); o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + len + .1);
   } catch (e) {}
 }
+/* One recording plays at a time for the alarm, looping and growing louder; a tap on the alarm screen plays a short
+   preview beside it. */
+const SONG_DATA = {};                                   // name -> the decoded recording, once
+let SONG = null, PREVIEW = null, PREVIEW_TIMER = 0;
+function songData(name) {
+  SONG_DATA[name] = SONG_DATA[name] || fetch(SONGS[name]).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+    .then(b => audio.decodeAudioData(b)).catch(e => { delete SONG_DATA[name]; throw e; });    // try again next time
+  return SONG_DATA[name];
+}
+function startSong(name, vol, from = 0, loop = true) {
+  const s = { name, ctx: audio, born: Date.now(), from, failed: false, src: null, gain: null, vol };
+  songData(name).then(data => {
+    if (s.stopped || s.ctx !== audio) return;
+    s.gain = audio.createGain(); s.gain.gain.value = s.vol; s.gain.connect(audio.destination);
+    s.src = audio.createBufferSource(); s.src.buffer = data; s.src.loop = loop; s.src.connect(s.gain);
+    s.src.start(0, s.from % (data.duration || 1));
+  }).catch(() => { s.failed = true; });
+  return s;
+}
+function stopSong(s) { if (!s) return; s.stopped = true; try { s.src && s.src.stop(); } catch (e) {} }
+/* A recording loops by itself, so it needs to be told to go on: if Command Center stops answering, it stops after
+   two minutes instead of playing for ever. */
+let SONG_WATCH = 0;
+function endAlarmSong() { clearTimeout(SONG_WATCH); stopSong(SONG); SONG = null; }
+const loudness = vol => Math.min(1, Math.max(.002, vol * 2.4));         // recordings are quieter than bare tones
+/* Keep the alarm's recording going at this volume. False means it can't play: use made notes instead. */
+function alarmSong(name, vol) {
+  try {
+    freshAudio();
+    if (!audio) { audio = new AudioContext(); audioBorn = Date.now(); }
+    if (audio.state === "suspended") audio.resume();
+    const same = SONG && SONG.name === name;
+    if (same && SONG.failed) return false;
+    if (!same || SONG.ctx !== audio) {
+      const from = same ? SONG.from + (Date.now() - SONG.born) / 1000 : 0;       // carry on where it was
+      stopSong(SONG); SONG = startSong(name, loudness(vol), from);
+    } else {
+      SONG.vol = loudness(vol);
+      if (SONG.gain) SONG.gain.gain.linearRampToValueAtTime(SONG.vol, audio.currentTime + 4);
+      else if (Date.now() - SONG.born > 8000) return false;                      // still not loaded: don't wait in silence
+    }
+    lastSound = Date.now();
+    clearTimeout(SONG_WATCH); SONG_WATCH = setTimeout(endAlarmSong, 120000);
+    return true;
+  } catch (e) { return false; }
+}
+/* The play button on the chosen sound. A first tap on a sound chooses it; the next plays it through once, the next
+   pauses, the next carries on. Choosing another sound forgets the place. It is only a taste: it never touches the
+   alarm's own sound. */
+let PREVIEWING = null, PREVIEW_NOTES = [], PREVIEW_STARTED = 0;
+const PAUSED_AT = {};                                   // name -> seconds into the recording
+function stopPreview(finished = false) {
+  clearTimeout(PREVIEW_TIMER);
+  if (PREVIEWING) PAUSED_AT[PREVIEWING] = finished ? 0 : (PAUSED_AT[PREVIEWING] || 0) + (PREVIEW_STARTED ? (Date.now() - PREVIEW_STARTED) / 1000 : 0);
+  stopSong(PREVIEW); PREVIEW = null; PREVIEWING = null;
+  for (const o of PREVIEW_NOTES) { try { o.stop(); } catch (e) {} }
+  PREVIEW_NOTES = [];
+  drawPlayButton();
+}
+function previewSound(name) {
+  stopPreview();
+  try {
+    if (!audio) { audio = new AudioContext(); audioBorn = Date.now(); }
+    if (audio.state === "suspended") audio.resume();
+    PREVIEWING = name; PREVIEW_STARTED = SONGS[name] ? 0 : Date.now();          // a recording: from when it is heard
+    if (SONGS[name]) {
+      PREVIEW = startSong(name, loudness(.25), PAUSED_AT[name] || 0, false);
+      const mine = PREVIEW;
+      songData(name).then(d => { if (PREVIEW !== mine) return; PREVIEW_STARTED = Date.now(); PREVIEW_TIMER = setTimeout(() => stopPreview(true), Math.max(0, d.duration - mine.from % d.duration) * 1000); })
+        .catch(() => { if (PREVIEW === mine) stopPreview(true); });
+    } else {
+      const from = PAUSED_AT[name] || 0;
+      playSound(name, .25, true, from);
+      PREVIEW_TIMER = setTimeout(() => stopPreview(true), Math.max(0, soundLength(name) - from) * 1000);
+    }
+  } catch (e) { PREVIEWING = null; }
+  drawPlayButton();
+}
+const PLAY_ICON = `<svg class="pp" viewBox="0 0 24 24" role="img" aria-label="play"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>`;
+const PAUSE_ICON = `<svg class="pp" viewBox="0 0 24 24" role="img" aria-label="pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>`;
+function drawPlayButton() {                 // only the chosen sound has one
+  for (const b of document.querySelectorAll("#alSound [data-sound]")) {
+    const chosen = b.getAttribute("aria-pressed") === "true";
+    paint(b, (chosen ? (PREVIEWING === b.dataset.sound ? PAUSE_ICON : PLAY_ICON) : "") + `<span>${esc(SOUND_NAMES[b.dataset.sound] || b.dataset.sound)}</span>`);
+  }
+}
 function hush() {                          // silenced: stop the notes already on their way, at once
+  endAlarmSong();
   for (const o of PLAYING) { try { o.stop(); } catch (e) {} }
   PLAYING = []; soundEnds = 0;
 }
@@ -471,19 +756,21 @@ let audio = null, audioBorn = 0, soundEnds = 0, lastSound = 0, ringSince = 0, ri
 function freshAudio() {          // also every three minutes during a long alarm: a speaker that came up mid-glow gets the sound
   if (audio && (Date.now() - lastSound > 120000 || Date.now() - audioBorn > 180000)) { try { audio.close(); } catch (e) {} audio = null; }
 }
-function playSound(name, vol, preview = false) {   // a preview isn't the alarm: the alarm's hush leaves it be
+function playSound(name, vol, preview = false, from = 0) {   // a preview isn't the alarm: the alarm's hush leaves it be
   try {
     if (!preview) freshAudio();
     if (!audio) { audio = new AudioContext(); audioBorn = Date.now(); }
     if (audio.state === "suspended") audio.resume();
     const t0 = audio.currentTime + .02;
     for (const [at, len, hz, toHz, wave] of SOUNDS[name] || SOUNDS.chimes) {
-      const o = audio.createOscillator(), g = audio.createGain(), s = t0 + at;
+      if (at + len <= from) continue;                                 // carrying on after a pause
+      const o = audio.createOscillator(), g = audio.createGain(), s = t0 + Math.max(0, at - from);
       o.type = wave; o.frequency.setValueAtTime(hz, s); if (toHz !== hz) o.frequency.exponentialRampToValueAtTime(toHz, s + len);
       g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(Math.max(.002, vol), s + .015);
       g.gain.setValueAtTime(Math.max(.002, vol), s + Math.min(len * .4, .06)); g.gain.exponentialRampToValueAtTime(0.0001, s + len);
       o.connect(g).connect(audio.destination); o.start(s); o.stop(s + len + .05);
-      if (!preview) { PLAYING.push(o); o.onended = () => { PLAYING = PLAYING.filter(x => x !== o); }; }
+      if (preview) PREVIEW_NOTES.push(o);
+      else { PLAYING.push(o); o.onended = () => { PLAYING = PLAYING.filter(x => x !== o); }; }
     }
   } catch (e) {}
   if (!preview) { soundEnds = Date.now() + soundLength(name) * 1000; lastSound = Date.now(); }
@@ -528,12 +815,14 @@ function alarmShow(a) {
   $("bedSub").textContent = mode === "glow" ? `WAKING UP · ALARM ${a.alarm}` : `ALARM ${a.alarm}`;
   const light = a.progress > .55; $("bedClock").style.color = light ? "#10213A" : "#C0392B"; $("bedSub").style.color = light ? "#10213A" : "#C0392B";
   if (mode === "glow") { $("ring").hidden = true; $("bedClock").hidden = false; $("bedSub").hidden = false; }
+  if (SONG && SONG.name !== a.sound) endAlarmSong();        // the next alarm took over: its sound alone
   const quietNow = Date.now() > soundEnds;                  // never start the sound over itself
-  if (mode === "glow") { const g = glowSound(a.progress); if (quietNow && Date.now() - lastSound > g.every) playSound(a.sound, g.vol); }
+  if (mode === "glow") { const g = glowSound(a.progress); if (!(SONGS[a.sound] && alarmSong(a.sound, g.vol)) && quietNow && Date.now() - lastSound > g.every) playSound(a.sound, g.vol); }
   if (mode === "ring") {
     if (ringing !== `${a.id}:${a.date}`) { ringing = `${a.id}:${a.date}`; ringSince = Date.now(); }   // a new alarm starts soft
     $("ring").hidden = false; $("bedClock").hidden = true; $("bedSub").hidden = true;
-    if (quietNow) playSound(a.sound, ringSound((Date.now() - ringSince) / 1000));
+    const vol = ringSound((Date.now() - ringSince) / 1000);
+    if (!(SONGS[a.sound] && alarmSong(a.sound, vol)) && quietNow) playSound(a.sound, vol);
   }
 }
 $("silence").addEventListener("click", async e => {
@@ -554,7 +843,7 @@ $("silence").addEventListener("click", async e => {
 async function wakeNews() {
   let p; try { p = await api("/api/progress"); } catch (e) { return; }
   if (AWAKE !== "silenced") return;                          // the kid already left the wake-up screen: nothing was shown
-  PROG = p; drawTiles(1); spotlight();
+  PROG = p; applyReveal(p.reveal); drawTiles(1); spotlight();
   const n = (p.news || []).slice(0, 3);
   $("wakeNews").innerHTML = n.map(x => `<div>${star(true)}${esc(x.say)}</div>`).join("");
   $("wakeNews").hidden = !n.length;
@@ -580,6 +869,7 @@ const quiet = () => { const h = LOCAL_HOUR(); return h >= 21 || h < 7; };   // n
 
 async function loadProgress() {
   try { PROG = await api("/api/progress"); } catch (e) { return; }
+  applyReveal(PROG.reveal);
   drawTiles(1); spotlight(); drawNews(); drawReminder();
   if (!$("levels").hidden) drawLevels();
   if (!$("logbook").hidden) drawLogbook();
@@ -593,16 +883,21 @@ function starsFor(n) {
 function spotlight() {
   for (const el of document.querySelectorAll(".spot")) el.classList.remove("spot");
   const m = mission(); if (!m) return;
-  const lv = currentLevel(m), t = lv && !lv.star && lv.tasks.find(x => !x.done);
-  const id = t && t.panel === "skyList" ? "skyListPanel" : t && t.panel;
-  if (id && $(id)) $(id).classList.add("spot");
+  const where = x => x.panel === "skyList" ? "skyListPanel" : x.panel;
+  const out = x => { const el = where(x) && $(where(x)); return !!el && el.hidden; };       // not on the screen yet
+  const lv = currentLevel(m), t = lv && !lv.star && lv.tasks.find(x => !x.done && !out(x));
+  const id = t && where(t);
+  if (id && $(id)) {
+    $(id).classList.add("spot");
+    if (!REVEAL.more && $("sky").contains($(id))) $("feature").classList.add("spot");        // at first, show the way there
+  }
   const n = m.stars; $("levelsBtn").innerHTML = `LEVELS ${m.levels.map(l => l.star ? "★" : "☆").join("")}`;
   $("levelsBtn").setAttribute("aria-label", `Levels: ${n} of 3 stars`);
 }
 
 function drawNews() {
   const n = PROG.news || [];
-  $("news").hidden = !n.length || quiet();
+  $("news").hidden = !n.length || quiet() || !REVEAL.more;
   if (!$("news").hidden) $("news").innerHTML = `${star(true)}${esc(n[0].say)}${n.length > 1 ? ` <small>${n.length - 1} MORE · TAP FOR NEXT</small>` : " <small>TAP TO CLOSE</small>"}`;
 }
 $("news").addEventListener("click", async () => {                 // this one has been seen; the next shows
@@ -621,7 +916,8 @@ function drawReminder() {
 }
 function cheer(earned) {
   if (!earned || !earned.length) return;
-  $("cheer").innerHTML = star(true) + earned.map(x => `<div>${esc(x)}</div>`).join("");
+  cheer.lines = [...new Set([...($("cheer").hidden ? [] : cheer.lines || []), ...earned])];     // a second one joins the first
+  $("cheer").innerHTML = star(true) + cheer.lines.map(x => `<div>${esc(x)}</div>`).join("");
   $("cheer").hidden = false;
   if (!quiet()) { tone(.08, 784, .25); setTimeout(() => tone(.08, 1047, .4), 260); }   // silent at night
   clearTimeout(cheer.t); cheer.t = setTimeout(() => { $("cheer").hidden = true; }, 5000);
@@ -639,11 +935,11 @@ async function openLevels() {
 }
 function drawLevels() {
   const m = mission(); if (!m) return;
-  $("lvTabs").innerHTML = m.levels.map(l => {
+  paint($("lvTabs"), m.levels.map(l => {
     const got = l.tasks.filter(t => t.done).length;
     const sub = !l.open ? "LOCKED" : l.star ? "STAR EARNED" : l.level === 1 ? `${got} OF ${l.tasks.length} DONE` : `${got} OF ${l.need} FOR THE STAR`;
     return `<button type="button" role="tab" class="lv-tab${l.open ? "" : " locked"}" data-tab="${l.level}" aria-selected="${LV_TAB === l.level}">${star(l.star, l.star ? "Star earned" : "No star yet")}<b>${l.level} · ${esc(l.name)}</b><span>${sub}</span></button>`;
-  }).join("");
+  }).join(""));
   const l = m.levels[LV_TAB - 1];
   if (!l.open) { $("lvBody").innerHTML = `<div class="locked-note">Earn level ${l.level - 1}'s star to open this one.</div>`; return; }
   const note = l.level === 1 ? "All three on build day. Command Center checks each one." : "Any two earn the star. The third stays open, for when the sky cooperates.";
@@ -778,21 +1074,25 @@ function drawLogbook() {
   const lb = PROG.logbook, rank = PROG.rank;
   $("lbRank").textContent = `LOGBOOK · RANK: ${rank.name.toUpperCase()}${rank.star ? " ★" : ""}`;
   const ringed = lb.yours.filter(c => lb.rings.includes(c.id));
-  $("lbRings").innerHTML = ringed.map(c => { const t = logTask(c.id);
-    return `<div class="lb-ring"><div role="img" aria-label="${esc(c.name)}: ${c.count}, next milestone ${c.next}">${ringSvg(c.ring, c.count)}</div><b>${esc(c.name)}</b><span>NEXT MILESTONE: ${c.next}</span>${t ? `<button type="button" class="t-act" data-form="${t.form}" data-task="${t.id}">Log one</button>` : ""}</div>`; }).join("");
+  paint($("lbRings"), ringed.map(c => { const t = logTask(c.id);
+    return `<div class="lb-ring"><div role="img" aria-label="${esc(c.name)}: ${c.count}, next milestone ${c.next}">${ringSvg(c.ring, c.count)}</div><b>${esc(c.name)}</b><span>NEXT MILESTONE: ${c.next}</span>${t ? `<button type="button" class="t-act" data-form="${t.form}" data-task="${t.id}">Log one</button>` : ""}</div>`; }).join(""));
   const rest = lb.yours.filter(c => !lb.rings.includes(c.id));
   const logBtn = c => { const t = logTask(c.id); return t ? ` <button type="button" class="t-act alt" data-form="${t.form}" data-task="${t.id}">Log one</button>` : ""; };
-  $("lbMore").innerHTML = rest.map(c => `<li>${esc(c.name)}: ${c.count}${c.next ? ` · next ${c.next}` : " · every milestone!"}${logBtn(c)}</li>`).join("")
-    + lb.yours.filter(c => c.reached.length).map(c => `<li>${star(true)} ${esc(c.name)}: ${c.reached.join(", ")}</li>`).join("");
-  $("lbStation").innerHTML = lb.station.map(c => `<li>${esc(c.name)}: ${c.count.toLocaleString("en-US")}</li>`).join("");
+  paint($("lbMore"), rest.map(c => `<li>${esc(c.name)}: ${c.count}${c.next ? ` · next ${c.next}` : " · every milestone!"}${logBtn(c)}</li>`).join("")
+    + lb.yours.filter(c => c.reached.length).map(c => `<li>${star(true)} ${esc(c.name)}: ${c.reached.join(", ")}</li>`).join(""));
+  paint($("lbStation"), lb.station.map(c => `<li>${esc(c.name)}: ${c.count.toLocaleString("en-US")}</li>`).join(""));
   const best = lb.records.filter(r => r.value != null).map(r => `<li>${esc(r.name)}: ${esc(r.label || r.value)}</li>`)
     .concat(lb.firsts.filter(f => f.got).map(f => `<li>${star(true)} ${esc(f.name)}</li>`));
-  $("lbBest").innerHTML = best.length ? `<ul class="list small">${best.join("")}</ul>` : "<p>Records and firsts start with Mission 2: the farthest plane, your first military plane, and more.</p>";
+  paint($("lbBest"), best.length ? `<ul class="list small">${best.join("")}</ul>` : "<p>Records and firsts start with Mission 2: the farthest plane, your first military plane, and more.</p>");
 }
 
 /* ---- grown-ups: everything here needs the PIN ---- */
 let GU_PIN = "", GU_CONFIRM = false;
-function openGrownup(ask) { GU_PIN = ""; GU_CONFIRM = false; GU_RESTORE = null; $("guRestore").textContent = "Restore from USB stick"; $("guMain").hidden = true; $("guGate").hidden = false; $("guGateMsg").textContent = typeof ask === "string" ? ask : ""; drawPin(); show("grownup"); }
+function openGrownup(ask) { if ($("grownup").hidden) guFrom(); GU_PIN = ""; GU_CONFIRM = false; GU_RESTORE = null; $("guRestore").textContent = "Restore from USB stick"; $("guMain").hidden = true; $("guGate").hidden = false; $("guGateMsg").textContent = typeof ask === "string" ? ask : ""; drawPin(); show("grownup"); }
+function guFrom() {            // Back goes where the grown-up came from
+  const from = !$("logbook").hidden ? "logbook" : "home";
+  $("guBack").dataset.go = from; $("guBack").textContent = from === "logbook" ? "◀ Logbook" : "◀ Back";
+}
 const drawPin = () => { $("guDots").textContent = "•".repeat(GU_PIN.length) || " "; };
 async function grownup(body) { return post("/api/grownup", { pin: GU_PIN, ...body }); }
 $("guPad").addEventListener("click", async e => {
@@ -815,7 +1115,7 @@ function drawSummary(sum) {
 async function guDo(body) {
   const r = await grownup(body);
   $("guMsg").textContent = r.data.say || r.data.error || "";
-  if (r.ok) { const s = await grownup({ do: "summary" }); if (s.ok) { const msg = $("guMsg").textContent; drawSummary(s.data); $("guMsg").textContent = msg; } loadProgress(); }
+  if (r.ok) { const s = await grownup({ do: "summary" }); if (s.ok) { const msg = $("guMsg").textContent; drawSummary(s.data); $("guMsg").textContent = msg; } await loadActivation(); loadProgress(); }
 }
 $("guTasks").addEventListener("click", e => { const b = e.target.closest("[data-mark]"); if (b) guDo({ do: "mark", task: b.dataset.mark }); });
 $("guExport").addEventListener("click", () => guDo({ do: "export" }));
@@ -825,7 +1125,7 @@ $("guRestore").addEventListener("click", async () => {
   $("guMsg").textContent = r.data.say || r.data.error || "";
   GU_RESTORE = r.ok && r.data.confirm ? r.data.confirm : null;
   $("guRestore").textContent = GU_RESTORE ? "Tap again to restore" : "Restore from USB stick";
-  if (r.ok && !r.data.confirm) loadProgress();
+  if (r.ok && !r.data.confirm) { await loadActivation(); loadProgress(); }
 });
 $("guExplorer").addEventListener("click", () => {
   if (!GU_CONFIRM) { GU_CONFIRM = true; $("guExplorer").textContent = "Tap again: start a new explorer"; return; }
@@ -857,12 +1157,13 @@ function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
     tz.zone = s.timezone; configured = s.configured;
     setFlip(s.flip_screen);
     if (Array.isArray(s.names) && s.names.length === 12) MISSIONS = s.names;
-    ACTIVATION = s.activation || {};
+    ACTIVATION = s.activation || {}; applyReveal(s.reveal);
   } catch (e) {}
   drawTiles(1); tick(); setInterval(tick, 10000);
   refreshAll(); setInterval(loadSky, 15 * 60000); setInterval(loadGear, 30 * 60000); 
   setInterval(loadProgress, 60000);
   if (!configured) return openSetup();                 // first start: a grown-up sets it up before anything else
+  if (!REVEAL.awake) return openCode(true);
   const want = location.hash.slice(1);
   if (OPEN[want]) { await loadProgress(); OPEN[want](); }        // levels and the logbook need progress first
   else if (["home", "sky", "bedside"].includes(want)) show(want);

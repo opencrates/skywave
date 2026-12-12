@@ -36,13 +36,29 @@ def seen(kind: str | None) -> bool | None:
     return bool(usb_ids() & HARDWARE[kind])
 
 
-def states(kit: dict, events: list[dict]) -> dict[int, str]:
-    """Each mission's state (device-wide, not per explorer: a new explorer finds the hardware still plugged in): 'live' (mission 1 always, others once ready), 'waiting' (code entered), 'locked'."""
+def first_woken(kit: dict, events: list[dict]) -> bool:
+    """Is Sky Command awake? Its code was typed, or there is no code. Also for a Command Center that was in use before
+    Mission 1 had a code (the tour seen or an alarm used), and after a grown-up marks a Mission 1 task done (the way
+    in if the mission book is lost)."""
+    if not (kit["missions"].get(1, {}).get("unlock") or {}).get("code"):
+        return True
+    return any(e["kind"] == "unlock" and e.get("key") == "1"
+               or e["kind"] == "saw" and e.get("what") in ("apod", "calendar", "alarm-saved", "alarm-silenced")
+               or e["kind"] == "mark" and str(e.get("task")).startswith("m01-") for e in events)
+
+
+def states(kit: dict, events: list[dict], all_live: bool = False) -> dict[int, str]:
+    """Each mission's state (device-wide, not per explorer: a new explorer finds the hardware still plugged in): 'live', 'waiting' (code entered), 'locked'.
+    Mission 1 is live once its code is typed (nothing more to plug in: it is Command Center itself); the others once ready.
+    `all_live` is the demo, which shows Mission 1 as already woken."""
     woke = {e["key"] for e in events if e["kind"] == "unlock"}
     ready = {e["key"] for e in events if e["kind"] == "ready"}
     out = {}
     for n in kit["missions"]:
-        out[n] = "live" if n == 1 or str(n) in ready and str(n) in woke else "waiting" if str(n) in woke else "locked"
+        if n == 1:
+            out[n] = "live" if all_live or first_woken(kit, events) else "locked"
+        else:
+            out[n] = "live" if str(n) in ready and str(n) in woke else "waiting" if str(n) in woke else "locked"
     return out
 
 
@@ -57,6 +73,8 @@ def enter(kit: dict, log, now, code) -> tuple[int, dict]:
         return 200, {"ok": True, "mission": n, "name": name, "say": f"{name} is already running."}
     if state == "locked":
         log.add("unlock", now, key=str(n))
+    if n == 1:
+        return 200, {"ok": True, "mission": n, "name": name, "say": f"{name} is awake!"}
     return 200, {"ok": True, "mission": n, "name": name,
                  "say": f"{name} is awake. It will wait until you tell it your hardware is plugged in."}
 

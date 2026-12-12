@@ -76,6 +76,8 @@ async function drag(page, from, to) {
   await page.mouse.up();
 }
 const middle = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+// the sunrise glow slider: touch where that many minutes sits
+async function glow(page, mins) { const b = await page.locator("#alGlow").boundingBox(); await page.mouse.click(b.x + 34 + mins / 30 * (b.width - 68), b.y + b.height / 2); }
 
 test("alarms: swipe the time, slide across the days, up to five each on or off, saved as you go", async ({ page, request }) => {
   await open(page);
@@ -106,13 +108,27 @@ test("alarms: swipe the time, slide across the days, up to five each on or off, 
   await page.locator("#alNew").click();                                           // late-start Fridays
   await expect(page.locator("#alState")).toHaveText("On, but no days picked");
   await page.locator("[data-day=fri]").click();
-  await page.locator("[data-ampm=PM]").click(); await page.locator("[data-ampm=AM]").click();
+  const ampm = page.locator("#alAmpm"), ap = await middle(ampm);                  // AM/PM slides like the numbers
+  await drag(page, ap, { x: ap.x, y: ap.y - 96 });
+  await expect(ampm).toHaveAttribute("aria-valuetext", "PM");
+  await drag(page, ap, { x: ap.x, y: ap.y - 2 * 96 });                            // nothing past PM
+  await expect(ampm).toHaveAttribute("aria-valuetext", "PM");
+  await page.mouse.click(ap.x, ap.y - 96);                                         // tap the one above
+  await expect(ampm).toHaveAttribute("aria-valuetext", "AM");
   await hour.focus(); await page.keyboard.press("ArrowUp"); await expect(hour).toHaveAttribute("aria-valuetext", "8");
   await page.locator("[data-sound=morse]").click();
-  await page.locator("[data-glow='20']").click();
+  const bar = await page.locator("#alGlow").boundingBox();                         // drag the glow from off to 20
+  await drag(page, { x: bar.x + 34, y: bar.y + 30 }, { x: bar.x + 34 + 2 / 3 * (bar.width - 68), y: bar.y + 30 });
+  await expect(page.locator("#alGlow")).toHaveAttribute("aria-valuenow", "20");
+  await expect(page.locator("#glowSays")).toHaveText("20");                      // the number rides in the handle
+  await glow(page, 0);
+  await expect(page.locator("#alGlow")).toHaveAttribute("aria-valuetext", "off");
+  await page.locator("#alGlow").focus(); await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#glowSays")).toHaveText("5");
+  await glow(page, 20);
   await expect(page.locator("#alState")).toHaveText("Rings Fri 8:00 AM");
   await page.locator("#alNew").click();
-  await page.locator("[data-preset=weekends]").click();
+  await page.locator("[data-day=sat]").click(); await page.locator("[data-day=sun]").click();
   await expect(page.locator("#alState")).toHaveText("Rings Sun 7:00 AM");
   await tidy(page, "three alarms");
 
@@ -153,7 +169,7 @@ test("alarms: a spin lands on the alarm it started on, Remove forgets when you l
   await page.mouse.up();
   await page.locator("[data-slot='1']").click();                                 // ...and straight to the second
   await expect(hour).toHaveAttribute("aria-valuetext", "9");                    // the second is untouched
-  await expect(page.locator("[data-glow='15']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#alGlow")).toHaveAttribute("aria-valuenow", "15");
   await expect.poll(async () => (await (await request.get("/api/settings")).json()).alarms.map(a => a.time)).not.toEqual(["06:45", "09:00"]);
   const times = (await (await request.get("/api/settings")).json()).alarms.map(a => a.time);
   expect(times[1]).toBe("09:00"); expect(times[0]).not.toBe("06:45");
@@ -197,22 +213,22 @@ test("the alarm screen with no alarms at all", async ({ page, request }) => {
   await expect(page.locator("#alNone")).toBeVisible();
   await page.locator("#alNew").click();
   await expect(page.locator("#alEdit")).toBeVisible();
-  await page.locator("[data-preset=all]").click();
+  await page.locator("[data-day=sun]").click();
   await expect(page.locator("#alState")).toHaveText("Rings Sun 7:00 AM");
 });
 
 test("level 1 on build day: the tour, an alarm that rings and is silenced, and a star in the morning report", async ({ page, request }) => {
   await open(page);
   await expect(page.locator("#tiles .tile:not(.locked) .stars")).toHaveAttribute("aria-label", "0 of 3 stars");
-  await expect(page.locator("#alarmBtn")).toHaveClass(/spot/);                    // the spotlight: set your alarm
   await page.locator("#feature").click();
+  await expect(page.locator("#apod")).toHaveClass(/spot/);                        // the spotlight: the tour comes first
   await expect(page.locator("#apod b")).not.toBeEmpty();
   await expect(page.locator("#apod b")).not.toHaveText("Today's picture hasn't arrived yet");
   await page.locator("#apod").click();
   await page.locator("#pop").click();
   await page.locator("#moonRow").click();
   await expect(page.locator(".cal .d")).toHaveCount(35);
-  await page.locator("#pop").click();
+  await page.locator("#popClose").click();
   await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:25", days: ["sat"], glow_minutes: 10 } });
   await page.reload();                          // set from outside the screen, which looks once a minute at night
   await expect(page.locator("#ring")).toBeVisible({ timeout: 10000 });          // it's 6:30: ringing
@@ -406,7 +422,8 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
   await open(page); await expect(page.locator("#featureBig")).toHaveText(/Moon/); await look("home");
   await open(page, "sky"); await expect(page.locator("#moonItems .moon-day")).toHaveCount(5); await look("Sky Command");
   await page.locator("#apod").click(); await look("NASA picture"); await page.locator("#pop").click();
-  await page.locator("#moonRow").click(); await expect(page.locator(".cal .d")).toHaveCount(35); await look("sky calendar"); await page.locator("#pop").click();
+  await page.locator("#moonRow").click(); await expect(page.locator(".cal .d")).toHaveCount(35); await look("sky calendar");
+  await page.locator(".cal .d").nth(29).click(); await look("a day on the calendar"); await page.locator("#popClose").click();
 
   for (const time of ["07:00", "22:55"]) {                                    // the widest time there is: 10:55 PM
     await request.post("/api/alarm/settings", { data: { enabled: true, time, days: ["mon"], glow_minutes: 30 } });
@@ -446,7 +463,7 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
 
 test.describe("mission codes", () => {
   const typeCode = async (page, code) => {
-    await page.locator("#codeBtn").click();
+    await page.locator("#tiles .tile.locked").first().click();             // a locked patch asks for its code
     for (const d of code) await page.locator(`#pad [data-k="${d}"]`).click();
     await page.locator('#pad [data-k="go"]').click();
   };
@@ -455,8 +472,8 @@ test.describe("mission codes", () => {
     await open(page);
     await expect(page.locator("#tiles .tile.waiting")).toHaveCount(0);
     await typeCode(page, "1090");
-    await expect(page.locator("#codeSay")).toContainText("Plane Spotter is awake");
-    await page.locator("#code .back").click();
+    await expect(page.locator("#cheer")).toContainText("Plane Spotter is awake");
+    await expect(page.locator("#home")).toBeVisible();                              // the keypad gives way to Command Center
     await expect(page.locator("#tiles .tile.waiting")).toHaveCount(1);
     await expect(page.locator("#tiles .tile.waiting")).toContainText("Asleep until your hardware is on");
     await expect(page.locator("#powers")).toHaveText("POWERS 1/12");           // waiting isn't running yet
@@ -473,7 +490,7 @@ test.describe("mission codes", () => {
   test("tapping Plugged in with no receiver offers 'it is plugged in', which goes live", async ({ page }) => {
     await open(page);
     await typeCode(page, "1090");
-    await page.locator("#code .back").click();
+    await page.locator("#cheer").click();
     await page.locator("[data-plug]").click();
     await expect(page.locator("#tiles .tile.waiting small")).toContainText("can't see your receiver stick");
     await page.locator("[data-plug]").click();
@@ -483,8 +500,14 @@ test.describe("mission codes", () => {
 
   test("the number pad works on touch-sized buttons and stops at six digits", async ({ page }) => {
     await open(page);
-    await page.locator("#codeBtn").click();
+    await page.locator("#tiles .tile.locked").first().click();
     await accessible(page);
+    const off = await page.locator('#pad [data-k="5"]').evaluate(b => {        // the digit sits in the middle of its key
+      const r = document.createRange(); r.selectNodeContents(b);
+      const t = r.getBoundingClientRect(), k = b.getBoundingClientRect();
+      return Math.abs((t.left + t.right) / 2 - (k.left + k.right) / 2);
+    });
+    expect(off).toBeLessThan(2);
     for (const d of "12345678") await page.locator(`#pad [data-k="${d}"]`).click();
     await expect(page.locator("#codeShow")).toHaveText("123456");
     await page.locator('#pad [data-k="del"]').click();
@@ -495,6 +518,168 @@ test.describe("mission codes", () => {
   });
 });
 
+
+// Christmas morning: a new Command Center shows only what the kid has earned, one thing at a time.
+test("a new kid starts with just the code pad, and each step of Mission 1 adds one thing", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await open(page);
+  await expect(page.locator("#code")).toBeVisible();
+  await expect(page.locator("#codeSay")).toHaveText("Type your Mission 1 code from the mission book.");
+  await expect(page.locator("#codeBack")).toBeHidden();
+  await accessible(page); await tidy(page, "the first screen");
+  await page.locator("#codeGrown").click();                                       // a grown-up can still get in
+  await expect(page.locator("#grownup")).toBeVisible();
+  await page.locator("#guBack").click();
+  await expect(page.locator("#code")).toBeVisible();
+  await open(page, "home");                                                       // no way round it
+  await expect(page.locator("#code")).toBeVisible();
+
+  for (const d of "384400") await page.locator(`#pad [data-k="${d}"]`).click();
+  await page.locator('#pad [data-k="go"]').click();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#cheer")).toContainText("Sky Command is awake!");
+  const hidden = async (...ids) => { for (const id of ids) await expect(page.locator(id), id).toBeHidden(); };
+  await hidden("#alarmBtn", "#logbookBtn", "#tiles", "#powers", "#gearChip", "#news");
+  await expect(page.locator("#feature")).toHaveClass(/spot/);
+  await tidy(page, "home, just woken");
+
+  await page.locator("#feature").click();
+  await expect(page.locator("#moonNow")).toContainText("Waning gibbous");
+  await hidden("#moonRow", "#skyStats", "#skyListPanel", "#levelsBtn");
+  await expect(page.locator("#apod")).toHaveClass(/spot/);
+  await tidy(page, "Sky Command, first visit");
+
+  await page.locator("#apod").click(); await page.locator("#pop").click();
+  await expect(page.locator("#moonRow")).toBeVisible();
+  await expect(page.locator("#moonRow")).toHaveClass(/fresh/);
+  await expect(page.locator("#cheer")).toContainText("New: the moon calendar");
+  await hidden("#skyStats", "#levelsBtn");
+
+  await page.locator("#moonRow").click();
+  await expect(page.locator(".cal .d")).toHaveCount(35);
+  await page.locator("#popClose").click();
+  await expect(page.locator("#moonRow")).not.toHaveClass(/fresh/);               // tapped: it stops glowing
+  await page.locator("#sky .back").click();
+  await expect(page.locator("#alarmBtn")).toBeVisible();
+  await expect(page.locator("#alarmBtn")).toHaveClass(/spot/);
+  await hidden("#logbookBtn", "#tiles");
+  await tidy(page, "home with the alarm button");
+
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:25", days: ["sat"], glow_minutes: 10 } });
+  await page.reload();
+  await expect(page.locator("#ring")).toBeVisible({ timeout: 10000 });
+  await page.locator("#silence").click();
+  await expect(page.locator("#wakeNews")).toContainText("Star earned: Sky Command, level 1");
+  await page.locator("#bedside").click({ position: { x: 640, y: 100 } });
+  for (const id of ["#logbookBtn", "#tiles", "#powers", "#gearChip"]) await expect(page.locator(id), id).toBeVisible();
+  await page.locator("#feature").click();
+  for (const id of ["#skyStats", "#skyListPanel", "#levelsBtn", "#moonRow"]) await expect(page.locator(id), id).toBeVisible();
+  await expect(page.locator("#moonNow svg")).toBeVisible();                        // the big moon stays, spilling over its panel
+  await tidy(page, "Sky Command, everything unlocked");
+});
+
+test("after a new explorer starts, Back never shows the last one's logbook", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await level1Done(request);
+  await open(page, "logbook");
+  await page.locator("#logbook [data-open=grownup]").click();
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await expect(page.locator("#guBack")).toHaveText("◀ Logbook");
+  await page.locator("#guExplorer").click(); await page.locator("#guExplorer").click();
+  await expect(page.locator("#guBack")).toHaveText("◀ Back");
+  await page.locator("#guBack").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#logbookBtn")).toBeHidden();
+});
+
+test("a right code breaks the keypad apart to show Command Center, its own way for each mission", async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await open(page);
+  for (const d of "111111") await page.locator(`#pad [data-k="${d}"]`).click();
+  await page.locator('#pad [data-k="go"]').click();
+  await expect(page.locator("#codeSay")).toContainText("doesn't match a mission");
+  await expect(page.locator(".fx")).toHaveCount(0);                                // a wrong code only shakes
+
+  for (const d of "384400") await page.locator(`#pad [data-k="${d}"]`).click();
+  await page.locator('#pad [data-k="go"]').click();
+  await expect(page.locator('.fx[data-fx="explode"]')).toHaveCount(1);
+  await expect(page.locator(".fx-piece")).toHaveCount(18);                          // six digits and twelve keys
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator(".fx")).toHaveCount(0);                                 // then it is gone
+  await expect(page.locator("#cheer")).toContainText("Sky Command is awake!");
+
+  const effects = await page.evaluate(async () => {
+    const names = [];
+    for (let n = 1; n <= 12; n++) {
+      openCode();
+      const ms = codeEffect(n, "1234"), layer = document.querySelector(".fx:last-of-type");
+      names.push(layer.dataset.fx);
+      if (!(ms > 200 && ms < 2500)) names.push(`mission ${n} takes ${ms} ms`);
+      if (!layer.querySelector(".fx-piece").getAnimations().length) names.push(`mission ${n} doesn't move`);
+      layer.remove();
+    }
+    return names;
+  });
+  expect(effects).toHaveLength(12);
+  expect(new Set(effects).size).toBe(12);
+});
+
+test("with less motion asked for, a code just opens Command Center", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await open(page);
+  for (const d of "384400") await page.locator(`#pad [data-k="${d}"]`).click();
+  await page.locator('#pad [data-k="go"]').click();
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator(".fx")).toHaveCount(0);
+});
+
+test("a sound button: the first tap chooses, then play, pause, play on; another sound starts over", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.LOG = [];
+    class Param { setValueAtTime() {} exponentialRampToValueAtTime() {} linearRampToValueAtTime() {} set value(v) {} }
+    window.AudioContext = class { constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; }
+      createGain() { return { gain: new Param(), connect: n => n }; }
+      createBufferSource() { return { connect: g => g, start(at, from) { LOG.push(["play", this.loop, Math.round(from)]); }, stop() { LOG.push(["stop"]); } }; }
+      createOscillator() { return { frequency: new Param(), connect: g => g, start() {}, stop() {} }; }
+      decodeAudioData() { return Promise.resolve({ duration: 90 }); } resume() {} close() {} };
+  });
+  await page.clock.install();
+  await open(page); await page.locator("#alarmBtn").click();
+  const aria = page.locator('[data-sound="aria"]'), march = page.locator('[data-sound="march"]');
+  const log = () => page.evaluate(() => LOG.splice(0));
+  const icon = b => b.locator("svg").getAttribute("aria-label");
+
+  await aria.click();                                                  // chosen, not yet playing
+  await expect(aria).toHaveAttribute("aria-pressed", "true");
+  expect(await icon(aria)).toBe("play");
+  await expect(page.locator("#alSound svg")).toHaveCount(1);
+  expect(await log()).toEqual([]);
+
+  await aria.click();
+  expect(await icon(aria)).toBe("pause");
+  await expect.poll(() => page.evaluate(() => LOG.length)).toBe(1);
+  expect(await log()).toEqual([["play", false, 0]]);                   // through once, from the start
+  await page.clock.runFor(10000);
+  await aria.click();
+  expect(await icon(aria)).toBe("play");
+  expect(await log()).toEqual([["stop"]]);
+  await aria.click();
+  await expect.poll(() => page.evaluate(() => LOG.length)).toBe(1);
+  const [[, , from]] = await log();
+  expect(from).toBeGreaterThanOrEqual(10); expect(from).toBeLessThan(13);          // carried on
+
+  await march.click();                                                 // another sound: the first one stops...
+  expect(await log()).toEqual([["stop"]]);
+  expect(await icon(march)).toBe("play");
+  await aria.click(); await aria.click();                              // ...and starts over when it is chosen again
+  await expect.poll(() => page.evaluate(() => LOG.length)).toBe(1);
+  expect(await log()).toEqual([["play", false, 0]]);
+  await page.locator("#alBack").click();
+  expect(await log()).toEqual([["stop"]]);                             // leaving stops it
+});
 
 // The Touch Display 2 is a portrait panel: the picture stands upright on it, and a grown-up can turn it half way
 // round (first-start setup and the grown-up screen both have the button). The choice is kept on the device.

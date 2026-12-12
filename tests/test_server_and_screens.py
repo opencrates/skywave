@@ -202,7 +202,7 @@ def test_launch_with_bad_date_does_not_break_the_screen(s, monkeypatch):
 
 def test_sky_screen_shape(s):
     out = m01_sky.sky_screen(s, datetime(2026, 11, 28, 18, 30, tzinfo=CHI))
-    assert set(out) == {"place", "moon", "sun", "planets", "meteors", "iss", "launches", "apod", "sun_activity", "tonight"}
+    assert set(out) == {"place", "moon", "sun", "planets", "meteors", "iss", "launches", "apod", "sun_activity", "tonight", "now"}
     assert len(out["launches"]) <= 5
     assert all(datetime.fromisoformat(l["local"]) >= datetime(2026, 11, 28, 18, 30, tzinfo=CHI) for l in out["launches"])
 

@@ -779,8 +779,8 @@ def test_the_alarm_test_rings_in_two_minutes_in_the_familys_time_zone_then_puts_
     test, back = h.posted
     # 14:07:30 UTC is 08:07:30 in Chicago in December; +2 minutes, to the minute: 08:09
     assert test == {"alarms": [{"id": 1, "enabled": True, "time": "08:09", "glow_minutes": 0, "sound": "chimes",
-                                "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}]}
-    assert back == {"alarms": h.alarms}                                           # exactly what the family had, both alarms
+                                "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}], "test": True}   # not the kid's
+    assert back == {"alarms": h.alarms, "test": False}                            # exactly what the family had, both alarms
     assert "08:09" in lines[0] and "tap Silence" in lines[0] and lines[-1] == "Your alarms are back as they were."
     assert len(naps) == 6 + 8 and set(naps) == {15}                               # 1.5 minutes to the ring, then 2 more minutes of margin
 
@@ -791,7 +791,7 @@ def test_the_alarm_test_puts_alarms_back_even_when_stopped_with_ctrl_c():
         raise KeyboardInterrupt
     lines = []
     assert doctor.alarm_test(h, lines.append, sleep=stop) == 0
-    assert len(h.posted) == 2 and h.posted[1] == {"alarms": h.alarms} and "Stopped." in lines and lines[-1].startswith("Your alarms are back")
+    assert len(h.posted) == 2 and h.posted[1] == {"alarms": h.alarms, "test": False} and "Stopped." in lines and lines[-1].startswith("Your alarms are back")
 
 
 def test_the_alarm_test_needs_setup_and_a_running_server_and_never_changes_anything_then():

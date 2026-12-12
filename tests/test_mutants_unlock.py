@@ -39,7 +39,7 @@ def test_the_right_code_wakes_its_mission_and_nothing_else(kit, log):
     code, out = unlock.enter(kit, log, NOW, "1090")
     assert code == 200 and out["mission"] == 2 and out["name"] == "Plane Spotter"
     st = unlock.states(kit, log.events())
-    assert st[1] == "live" and st[2] == "waiting"
+    assert st[1] == "locked" and st[2] == "waiting"       # another mission's code doesn't wake Sky Command
     assert all(v == "locked" for n, v in st.items() if n > 2)
 
 

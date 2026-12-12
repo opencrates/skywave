@@ -97,7 +97,7 @@ def test_zip_lookup_without_table(tmp_path):
 def test_alarm_null_or_odd_gives_default_alarm(tmp_path):
     p = tmp_path / "s.json"
     p.write_text(json.dumps({"zip": "64105", "alarm": None}))
-    assert Settings.load(p).alarm == Alarm()
+    assert Settings.load(p).alarm == Alarm(enabled=False)          # nothing usable saved: nothing set to ring
 
 
 def test_save_leaves_no_temp_file(tmp_path):

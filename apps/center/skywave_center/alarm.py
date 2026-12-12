@@ -1,7 +1,9 @@
 """The alarm: any wake-up time the family picks, like any alarm clock.
 
-Ten minutes before (glow_minutes), the screen starts a sunrise glow and the chosen sound (chimes, birdsong, a
-beeper or Morse code), very quietly and now and then, coming louder and more often as the glow brightens.
+Ten minutes before (glow_minutes), the screen starts a sunrise glow and the chosen sound, very quietly, coming
+louder as the glow brightens: chimes, a beeper or Morse code (made on the screen, now and then and then more often),
+or a recording that plays on a loop (birdsong, a bugle call, a piano piece, an orchestra or a march:
+ui/sounds/CREDITS.md).
 At the set time the sound plays until it is silenced, or for 30 minutes (ring_minutes) if nobody is
 there to silence it. It does not follow the real sunrise.
 

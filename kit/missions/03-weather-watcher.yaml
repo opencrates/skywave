@@ -1,7 +1,7 @@
 mission: 3
 name: Weather Watcher
 icon: therm
-color: '#E0892B'
+color: '#C9741F'
 freq: 433 · 162 · 403 MHz
 unlock:
   code: '433'

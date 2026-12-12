@@ -732,7 +732,7 @@ def test_later_missions_end_with_a_patch_to_cut_out(site):
 def test_guide_page_prints_for_grown_ups(site):
     g = (site / "guide/m01.html").read_text()
     assert 'href="m01-book.html"' in g and "Print this guide" in g
-    assert ".photo,.noprint,.badges{display:none!important}" in g
+    assert ".ocp-build .photo,.ocp-build .noprint,.ocp-build .badges{display:none!important}" in g      # the build-guide pattern
 
 
 def test_kid_page_shows_three_stars_on_every_mission(site):
@@ -1067,8 +1067,55 @@ def test_every_page_has_one_theme_toggle_and_its_script_in_the_head(site):
 def test_every_page_has_dark_colors_for_the_device_and_for_a_pick(site):
     for f in sorted(site.rglob("*.html")):
         text = f.read_text()
-        assert re.search(r"prefers-color-scheme: ?dark\) ?\{ ?:root:not\(\[data-theme=light\]\)", text), f
-        assert re.search(r":root\[data-theme=dark\] ?\{", text), f
+        assert re.search(r"prefers-color-scheme: ?dark\) ?\{ ?:root:where\(:not\(\[data-theme=light\]\)\)", text), f
+        assert re.search(r":root:where\(\[data-theme=dark\]\) ?\{", text), f
+
+
+# ---------- the design system (design/theme.json on opencrate.design) ----------
+
+def test_the_theme_passes_the_design_check_with_every_mission_color():
+    from opencrate import design
+    from opencrate.kit import load as load_kit
+    theme = design.load(ROOT / "design" / "theme.json")
+    assert theme.name == "Skywave" and theme.prefix == "sw"
+    assert design.check(theme, load_kit(ROOT)) == []
+
+
+def test_pages_use_tokens_not_raw_colors_or_fonts():
+    """Page styles name tokens; the hex colors left on the kid page are inside its SVG illustrations."""
+    sources = {f.name: "".join(re.findall(r"<style>(.*?)</style>", f.read_text(), re.S)) for f in (ROOT / "site/templates").glob("*.html")}
+    sources["build_site.py"] = "".join(re.findall(r'_CSS = """(.*?)"""', (ROOT / "tools/build_site.py").read_text(), re.S))
+    for name, text in sources.items():
+        assert not re.findall(r"#[0-9A-Fa-f]{3,8}\b|rgba?\(", text), name
+        assert "fonts.googleapis" not in text and "Chakra Petch" not in text and "Nunito" not in text, name
+
+
+def test_screen_tokens_mirror_command_center():
+    """The kid page draws Command Center's screens with --sw-screen-* tokens; they match the app's own palette, so a
+    drawing never drifts from the real screen (design/README.md has the mapping)."""
+    from opencrate import design
+    own = design.resolved(design.load(ROOT / "design/theme.json"), "light")
+    app = (ROOT / "apps/center/ui/style.css").read_text()
+    for token, var in {"screen-bg": "bg", "screen-panel": "panel", "screen-tile": "tile", "screen-line": "line", "screen-ink": "ink",
+                       "screen-dim": "dim", "screen-sun": "sun", "screen-moon": "moon"}.items():
+        assert re.search(rf"--{var}: *{re.escape(own['sw-' + token])}\b", app, re.I), (token, var)
+    assert re.search(r"--glow: *#3FE0C5", app)
+
+
+def test_every_page_uses_only_tokens_it_defines(site):
+    from opencrate import design
+    for f in sorted(site.rglob("*.html")):
+        assert design.undefined_tokens(f.read_text()) == set(), f
+
+
+def test_site_has_the_design_reference_page_and_tokens(site):
+    import json as _json
+    page = (site / "design/index.html").read_text()
+    assert "Skywave design system" in page and "Every check passes" in page and "--sw-screen-tile" in page
+    tokens = _json.loads((site / "design/tokens.json").read_text())
+    assert tokens["color"]["accent"]["$value"]["hex"] == "#F2581B" and tokens["sw"]["screen-bg"]["$value"]["hex"] == "#06101E"
+    for f in ("index.html", "crate.html", "guide/index.html"):
+        assert "--oc-accent:#F2581B" in (site / f).read_text(), f
 
 
 def test_with_theme_needs_one_mark_and_a_title():
@@ -1107,13 +1154,15 @@ def test_each_boxs_prep_counts_the_orders_its_parts_list_really_needs():
 
 
 def test_the_hubs_copy_of_the_theme_code_matches_this_one():
-    """The hub (opencrates.github.io) carries the theme script and toggle by hand; tools/theme.py says to keep them in
-    step. Runs when the hub sits next to this repo, as it does in the Open Crates workspace."""
+    """The hub (opencrates.github.io) carries the same light/dark script and toggle, written from the design system.
+    Runs when the hub sits next to this repo, as it does in the Open Crates workspace."""
     hub = ROOT.parent / "opencrates.github.io" / "index.html"
     if not hub.exists():
         pytest.skip("the hub repo isn't checked out next to this one")
-    theme, text = _load("theme"), hub.read_text()
-    assert theme.JS in text and theme.CSS in text and theme.TOGGLE in text
+    from opencrate import design
+    text = hub.read_text()                         # the hub writes it from the same opencrate.design (tools/build_design.py)
+    assert design.TOGGLE_JS in text and design.TOGGLE in text and design._minify(design.TOGGLE_CSS) in text
+    assert design._minify(design.tokens_css(design.load(hub.parent / "design" / "theme.json"))) in text
 
 
 def test_check_runs_the_checks_named_in_crate_yaml(tmp_path):

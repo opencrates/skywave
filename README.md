@@ -22,6 +22,7 @@ Every fact lives in exactly one place. Everything else is generated from it and 
 | The real Command Center app | `apps/center/` | runs on the Pi; demo mode drives screenshots |
 | Recorded feeds for one demo day | `apps/demo-data/` | demo mode and bench tests |
 | Bench tests | `bench/` | named by guide steps' `bench:` field |
+| The pages' colors and Command Center's screen palette | `design/theme.json` (on the [Open Crates design system](https://github.com/opencrates/format/blob/main/DESIGN.md)) | every page, the reference page at `design/`; see `design/README.md` |
 
 `tools/check.py` runs the shared Open Crate check; its rules live in the [Open Crate format](https://github.com/opencrates/format) (its SPEC.md), and `kit/crate.yaml` sets this crate's own options. It fails if any of these drift apart:
 

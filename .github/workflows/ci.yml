@@ -24,6 +24,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0      # this action has no major-version tag
       - name: Keep kit, guide and code in sync
         run: uv run --locked python tools/check.py
+      - name: The design system theme passes its contrast check (design/theme.json and every mission color)
+        run: uv run --locked opencrate design check
       - name: Cache the sky ephemeris
         uses: actions/cache@v6
         with:

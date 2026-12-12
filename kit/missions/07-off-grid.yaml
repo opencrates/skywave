@@ -1,7 +1,7 @@
 mission: 7
 name: Off-Grid
 icon: sun
-color: '#D9A21B'
+color: '#B3800F'
 freq: Solar
 unlock:
   code: '1366'

@@ -92,7 +92,8 @@ build_day: >-
   After build step 7 the screen opens Command Center by itself. On its setup screen a grown-up types the ZIP code,
   checks the time zone, picks the outside times, and chooses a four-digit grown-up PIN. To check every part, connect
   from your computer as in step 7 and type skywave-doctor: each line should say ok, and a line that says WARN or
-  FAIL usually says what to do next. A USB speaker should be picked up when the Pi starts (still to be confirmed on a
+  FAIL usually says what to do next. Run before the screen, the speaker and setup are done, the setup, screen, touch
+  and sound lines say WARN; that's expected. A USB speaker should be picked up when the Pi starts (still to be confirmed on a
   real Pi). A Bluetooth speaker is paired once: switch it on in pairing mode, type skywave-speaker pair to list what
   the Pi can hear, then skywave-speaker pair --name and a word from your speaker's name. When it says connected, type
   skywave-doctor --beep to hear it.

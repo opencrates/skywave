@@ -1118,6 +1118,27 @@ def test_site_has_the_design_reference_page_and_tokens(site):
         assert "--oc-accent:#F2581B" in (site / f).read_text(), f
 
 
+def test_every_page_has_the_site_bar_favicon_and_link_preview(site):
+    """The shared chrome (opencrate.design.chrome): the bar lists the crate's pages from any depth, marks the current
+    one, and each page names its own address."""
+    import yaml as _yaml
+    crate = _yaml.safe_load((ROOT / "kit/crate.yaml").read_text())
+    for f in sorted(site.rglob("*.html")):
+        rel = f.relative_to(site).as_posix()
+        text = f.read_text()
+        assert text.count('<nav class="oc-sitebar"') == 1 and 'href="https://opencrates.org/"' in text, rel
+        assert 'rel="icon" href="data:image/svg+xml,' in text and 'property="og:title"' in text, rel
+        url = crate["site"] + ("" if rel == "index.html" else rel.removesuffix("index.html"))
+        assert f'<link rel="canonical" href="{url}">' in text, rel
+        current = {"index.html": "For kids", "crate.html": "Crate guide", "guide/index.html": "Build guide",
+                   "design/index.html": "Design system"}.get(rel)
+        if current:
+            assert f'aria-current="page">{current}</a>' in text, rel
+        assert text.count('aria-current="page"') == (1 if current else 0), rel
+    deep = (site / "guide/index.html").read_text()
+    assert 'href="../crate.html">Crate guide</a>' in deep and 'href="../design/">Design system</a>' in deep
+
+
 def test_with_theme_needs_one_mark_and_a_title():
     theme = _load("theme")
     good = "<html><head><title>t</title></head><body><!--THEME--></body></html>"

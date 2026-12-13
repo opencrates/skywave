@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Skywave Build Box</title>
+<title>Skywave: build a home radio station, one mission a month</title>
 <style>
 /* Layout: kid-first, light or dark. LOOK: the Open Crates design system in Skywave's colors (design/theme.json; tools/theme.py puts it in the head): tokens only, no raw colors. The station's screens use Command Center's own screen tokens (--sw-screen-*), so the drawings match the real app. Daytime-sky hero with a live orange station. Every Command Center screen is drawn at the real 800x480 (5:3) touchscreen size and scaled to fit, so home, full-screen apps, and the alarm demo all keep the same shape. */
 body { font-size: 18px; line-height: 1.5; }
@@ -424,6 +425,8 @@ footer .wrap { padding-block: 24px; }
   .station .case { transform: none; }
 }
 </style>
+</head>
+<body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -457,7 +460,6 @@ footer .wrap { padding-block: 24px; }
           <a href="#alarm">Sunrise alarm</a>
           <a href="#missions">The 12 missions</a>
           <a href="#grownups">Grown-up zone</a>
-          <a href="crate.html">Crate guide</a>
         </nav>
         <!--THEME-->
       </div>
@@ -1517,4 +1519,5 @@ document.getElementById("feature").addEventListener("click", () => openFull(curr
 setMonth(5, false);
 fitScreens();
 </script>
+</body>
 </html>

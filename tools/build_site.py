@@ -23,7 +23,7 @@ from opencrate.review import review_source as _review_source
 from opencrate.review import with_review_loader as _with_review_loader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from theme import THEME, with_theme  # noqa: E402  (the design system on every page; see tools/theme.py)
+from theme import SITE, THEME, with_theme  # noqa: E402  (the design system on every page; see tools/theme.py)
 from opencrate import design  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,7 +110,7 @@ def page(title: str, body: str, depth: int = 1, css: str = "", patterns=("build-
     marks = "".join(f"<!--oc:pattern:{p}-->" for p in patterns)
     style = f"<style>{css}</style>" if css else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)}</title>{marks}{style}</head><body class="ocp-build"><div class="wrap"><p class="nav"><span><a href="{up}">Skywave</a> · <a href="{up}guide/">Build guide</a></span><!--THEME--></p>{body}</div></body></html>"""
+<title>{e(title)}</title>{marks}{style}</head><body class="ocp-build"><div class="wrap"><p class="nav"><!--THEME--></p>{body}</div></body></html>"""
 
 
 def issue_link(step_id: str, title: str, version: str, worked: bool) -> str:
@@ -626,9 +626,9 @@ def build(out: Path) -> None:
             pages[f"guide/m{m['mission']:02d}.html"] = mission_page(m, parts, features, version)
             if m.get("levels"):
                 pages[f"guide/m{m['mission']:02d}-book.html"] = book_page(m, parts, missions)
-    pages = {rel: with_theme(text) if rel.endswith(".html") else text for rel, text in pages.items()}
+    pages = {rel: with_theme(text, rel) if rel.endswith(".html") else text for rel, text in pages.items()}
     kit = _load_kit(ROOT)                      # read once, and before anything is deleted: a bad kit leaves the old site
-    pages["design/index.html"] = design.page(THEME, kit=kit, home="../", repo=f"https://github.com/{REPO}/tree/main/design")
+    pages["design/index.html"] = design.page(THEME, kit=kit, home="../", repo=f"https://github.com/{REPO}/tree/main/design", site=SITE)
     pages["design/tokens.json"] = design.tokens_json(THEME)
     pages = {rel: with_review_loader(rel, text, kit) if rel.endswith(".html") else text for rel, text in pages.items()}
     if out.exists():

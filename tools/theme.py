@@ -15,13 +15,20 @@ from __future__ import annotations
 from pathlib import Path
 
 from opencrate import design
+from opencrate.kit import load as _load_kit
 
 ROOT = Path(__file__).resolve().parents[1]
 THEME = design.load(ROOT / "design" / "theme.json")
+_CRATE = _load_kit(ROOT).crate
+# the site bar, favicon and link previews every page shares (opencrate.design.chrome)
+SITE = design.Site(name=_CRATE["name"], url=_CRATE["site"], description=" ".join(str(_CRATE.get("pitch", "")).split()),
+                   links=[("For kids", "index.html"), ("Crate guide", "crate.html"), ("Build guide", "guide/"),
+                          ("Design system", "design/")])
 MARK, KEY, TOGGLE = design.MARK, "oc-theme", design.TOGGLE
 HEAD = design.head(THEME)          # what a page without a pattern gets, just before its <title>
 
 
-def with_theme(page: str) -> str:
-    """The page with the design system in its head and the toggle where its <!--THEME--> mark is."""
-    return design.with_design(page, THEME)
+def with_theme(page: str, rel: str | None = None) -> str:
+    """The page with the design system in its head and the toggle where its <!--THEME--> mark is. Given the page's path
+    inside the site (`rel`), it also gets the shared chrome: the site bar, the favicon and the link preview."""
+    return design.with_design(page, THEME, site=SITE if rel else None, rel=rel or "index.html")

@@ -50,11 +50,59 @@ components and `--sw-*` tokens:
 - **The wake-up report** (`--sw-report-sub`, `--sw-report-card`): the alarm demo's report over the sunrise.
 - **The mission book** (shared `mission-book` pattern): paper stays paper in dark mode, using the print tokens.
 
-## Command Center
+## Command Center: the kiosk layer
 
-Command Center (`apps/center/ui/style.css`) is the kid's touchscreen on the Pi kiosk: a dark screen in both modes,
-drawn on a 1280 x 720 stage that the app turns a quarter for the portrait Touch Display 2 (720 x 1280). Its palette
-is the `--sw-screen-*` set in `theme.json`, one for one, and `test_screen_tokens_mirror_command_center` fails if the
+Command Center (`apps/center/`) is the kid's touchscreen: a 7-inch Touch Display 2 on the Pi, used at arm's length
+and glanced at from across the room. It is drawn on a 1280 x 720 stage (the app turns it a quarter for the portrait
+panel), so **one stage pixel is about 0.12 mm**. It is part of Skywave's design system, not a separate one: the same
+fonts and colors as the kid page (whose drawings of its screens use the same `--sw-screen-*` tokens), plus a kiosk
+layer for what a wall-mounted touchscreen needs that a web page doesn't. Its tokens are the `--sw-kiosk-*` set in
+`theme.json`, listed with what each is for on the [reference page](https://opencrates.org/skywave/design/).
+
+**Touch.** A kid's fingertip is about 10 mm across.
+
+| Token | Stage px | On the panel | For |
+|---|---|---|---|
+| `--sw-kiosk-target` | 64 | about 8 mm | the smallest control a kid taps: back buttons, top-bar buttons, chips, day and sound buttons, Close |
+| `--sw-kiosk-target-key` | 72 | about 9 mm | number-pad keys and the alarm's main buttons |
+| `--sw-kiosk-control` | 56 | about 7 mm | the smallest a control is drawn in a grid of others (days, sounds, picks, steppers, fields) |
+| `--sw-kiosk-reach` | 4 | about 0.5 mm | how far such a control answers past its edge: half the 8px gap, so neighbours meet in the middle |
+| `--sw-kiosk-gap` | 12 | about 1.5 mm | the usual space between tiles and panels; buttons in a row may sit 8 to 10px apart when each still answers a 64px touch |
+
+The whole tile is the target, never just its label. A control that does something irreversible (Remove an alarm,
+Restore) sits apart from the others and asks first.
+
+**Type you can read from across the room.**
+
+| Token | Stage px | Use |
+|---|---|---|
+| `--sw-kiosk-text-min` | 16 | the floor: nothing is smaller (about 2 mm tall) |
+| `--sw-kiosk-text-label` | 16 | mono capital labels over panels |
+| `--sw-kiosk-text-small` | 18 | dates, units, what a tile is |
+| `--sw-kiosk-text-body`, `-button` | 20 | reading text, list rows, words on buttons |
+| `--sw-kiosk-text-title` | 28 | a panel's main value |
+| `--sw-kiosk-text-value` | 44 | a number read at a glance (the temperature) |
+| `--sw-kiosk-text-heading` | 48 | a screen's title |
+| `--sw-kiosk-text-glance` | 88 | the home screen's big line |
+| `--sw-kiosk-text-clock` | 260 | the bedside clock |
+
+What a kid needs from across the room (the time, the alarm, tonight's sky, the weather) is on the home screen at
+glance size; details live one tap away. Labels are words, not codes, and never repeat what the screen already says.
+
+**Motion: short, friendly, and earned.** The app's vocabulary, as tokens: a press settles (`--sw-kiosk-dur-press`,
+120 ms); colors and switches change (`-state`, 200 ms; the switch's knob uses `--sw-kiosk-ease-switch`); a screen
+slides in (`-screen`, 280 ms); tiles pop and rows rise in one after another (`-pop` 320 ms, `-rise` 350 ms,
+`--sw-kiosk-ease-out`). **Unlock and reveal**: a newly woken power glows (`-fresh`, 1.2 s, six pulses), and earning
+a star brings the cheer card springing in (`-cheer`, 450 ms, `--sw-kiosk-ease-spring`) with its star spinning in
+(`-celebrate`, 700 ms). Ambient motion is slow and small (`-bob` 1.6 s, `-float` 3.5 s, `-glow` 5 s). With reduced
+motion asked for, everything stops except what carries meaning: a fresh power gets a steady outline instead of the
+glow, and the alarm's sunrise still brightens, because the sunrise is the alarm.
+
+**Colors.** The `--sw-screen-*` tokens, dark in every mode: the screen stays a screen.
+
+### Mapping the app's colors
+
+Command Center's palette is the `--sw-screen-*` set in `theme.json`, one for one, and `test_screen_tokens_mirror_command_center` fails if the
 two drift apart. If the app's colors change, change `theme.json` to match in the same commit.
 
 | Command Center (`style.css`) | Skywave token | Value | Use |
@@ -72,15 +120,7 @@ two drift apart. If the app's colors change, change `theme.json` to match in the
 | a locked tile (`opacity: .45`) | `--sw-screen-locked` | `#7A93B3` | a locked name at 4.9:1, instead of fading the whole tile |
 | `--display`, `--body`, `--mono` | `--oc-font-display`, `--oc-font-body`, `--oc-font-mono` | Chakra Petch, Nunito, JetBrains Mono | bundled in `ui/fonts/` |
 
-**Adopting the tokens in the app** is a later, separate change (it was left out while Mission 1 is finished for
-Christmas). When it's done:
-
-1. Replace the `:root` block in `style.css` with the `--sw-screen-*` and font tokens, written from `theme.json`
-   (`uv run opencrate design css` prints the whole set; the app needs only the screen tokens, the fonts and the
-   foundation's `--oc-duration-*`, `--oc-ease-*` and `--oc-radius-*`).
-2. Keep the app's own `@font-face` rules: the Pi may be offline, so the fonts ship with it.
-3. Touch targets on the kiosk are `--oc-target-kiosk` (64px) on the 1280 x 720 stage; the smallest today (the back
-   pill, the code pad's keys) should be checked against it.
-4. Reduced motion: the foundation's base turns animations off when the device asks; the app should do the same
-   except for the alarm's sunrise, which is the alarm.
-5. Run the center e2e suite at 1280 x 720 and 720 x 1280, both ways up.
+**Moving the app onto the tokens** is ready on the branch `command-center-kiosk`, held back from the Christmas
+bundle until it's approved. It adds `apps/center/ui/tokens.css` (written from `theme.json` by
+`tools/center_tokens.py`), points `style.css` at it without changing a pixel, gives every small control an invisible
+64px touch area, and raises the smallest text to 16px. This section describes the app as it is on `main` until then.

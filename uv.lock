@@ -563,8 +563,8 @@ wheels = [
 
 [[package]]
 name = "opencrate"
-version = "1.2.0"
-source = { git = "https://github.com/opencrates/format?rev=v1.2.0#673995dc6e64c12b3ee269b39f0820b9407ec028" }
+version = "1.3.0"
+source = { git = "https://github.com/opencrates/format?rev=v1.3.0#ab4c31e8fa32d9d37a0b78a5c48632e17c6b81b0" }
 dependencies = [
     { name = "pyyaml" },
 ]
@@ -914,7 +914,7 @@ requires-dist = [
 dev = [
     { name = "hypothesis", specifier = ">=6.170.23" },
     { name = "mutmut", specifier = ">=3.9.0" },
-    { name = "opencrate", git = "https://github.com/opencrates/format?rev=v1.2.0" },
+    { name = "opencrate", git = "https://github.com/opencrates/format?rev=v1.3.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-timeout", specifier = ">=2.4.0" },

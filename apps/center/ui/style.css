@@ -61,20 +61,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .apod { position: relative; overflow: hidden; padding: 0; background: var(--photo); }
 .apod img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 16px 12px; background: linear-gradient(transparent, rgba(4,12,24,.94)); display: grid; gap: 4px; }
-.cap .list-title { font-size: 14px; }
+.cap .list-title { font-size: var(--sw-kiosk-text-min); }
 .cap b { font-size: 22px; color: var(--white); }
 .side { display: grid; grid-template-rows: 100px 1fr; gap: 16px; min-height: 0; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .stat { background: var(--tile); border: 1px solid var(--line); border-radius: var(--sw-kiosk-radius-tile); padding: 12px 16px; display: grid; align-content: center; }
 .stat b { font-family: var(--display); font-size: 34px; color: var(--white); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat span { font-family: var(--mono); font-size: 15px; color: var(--dim); letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat span { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list { list-style: none; margin: 6px 0 0; padding: 0; }
 .list li { display: flex; gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list li:last-child { border-bottom: 0; }
+.list li:has(.t-act) { min-height: calc(var(--sw-kiosk-target) + 1px); padding-block: 0; }   /* a row with a button is tall enough for its touch area */
 .list li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--glow); flex: none; }
 .moons { display: grid; grid-template-rows: auto 1fr; text-align: left; }
 .moon-row { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; text-align: center; }
-.moon-day { display: grid; justify-items: center; gap: 4px; font-family: var(--mono); font-size: 15px; color: var(--dim); }
+.moon-day { display: grid; justify-items: center; gap: 4px; font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); }
 .moon-day svg { width: 64px; height: 64px; }
 .moon-day b { font-family: var(--body); font-size: var(--sw-kiosk-text-body); color: var(--ink); }
 .moon-day.today { color: var(--sun); }
@@ -90,7 +91,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .pop-img .cap span { font-size: var(--sw-kiosk-text-small); color: var(--caption); }
 .cal-wrap { display: grid; grid-template-rows: 1fr auto; gap: 10px; min-height: 0; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto; grid-auto-rows: 1fr; gap: 8px; min-height: 0; }
-.dow { font-family: var(--mono); font-size: 15px; color: var(--dim); text-align: center; }
+.dow { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); text-align: center; }
 .d { text-align: left; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 2px 10px; font-weight: 800; font-size: 22px; }
 .d svg.m { width: 38px; height: 38px; }
 .mkw { display: inline-flex; }
@@ -102,7 +103,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .d.past { opacity: .5; }
 .d.today { border-color: var(--sun); box-shadow: inset 0 0 0 2px var(--sun); }
 .d[aria-pressed="true"] { border-color: var(--glow); background: var(--picked); box-shadow: inset 0 0 0 2px var(--glow); }
-.d small { font-family: var(--mono); font-size: 13px; color: var(--dim); margin-right: 4px; }
+.d small { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); margin-right: 4px; }
 .evs { display: flex; justify-content: flex-end; gap: 4px; color: var(--sun); }
 .evs svg { width: 30px; height: 30px; }
 .pop.sticky { cursor: default; }
@@ -162,7 +163,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .al-colon { font-family: var(--display); font-size: 72px; color: var(--white); padding-bottom: 8px; position: relative; z-index: 1; pointer-events: none; }
 .wheel.ampm { width: 120px; justify-self: start; margin-left: 14px; }
 .wheel.ampm span { font-size: 54px; }
-.al-hint { grid-column: 1 / -1; font-family: var(--mono); font-size: 14px; letter-spacing: .14em; color: var(--dim); }
+.al-hint { grid-column: 1 / -1; font-family: var(--mono); font-size: var(--sw-kiosk-text-min); letter-spacing: .14em; color: var(--dim); }
 .al-side { display: grid; gap: 16px; align-content: start; }
 .al-head { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
 .al-head b { display: block; font-size: 26px; font-weight: 800; color: var(--white); }
@@ -189,8 +190,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .slot.on-screen { border-color: var(--glow); background: var(--picked); }
 .slot-pick { display: grid; align-content: center; gap: 2px; height: 100%; padding: 8px 0 8px 14px; min-width: 0; }
 .slot-pick b { font-family: var(--display); font-size: 30px; line-height: 1.05; color: var(--white); white-space: nowrap; }
-.slot-pick b small { font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: .04em; margin-left: 5px; }   /* AM/PM: fits a slot even in wide fallback fonts */
-.slot-pick span { font-family: var(--mono); font-size: 13px; line-height: 1.3; letter-spacing: .06em; color: var(--dim); }      /* a long list of days takes a second row */
+.slot-pick b small { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); font-weight: 700; letter-spacing: .04em; margin-left: 5px; }   /* AM/PM: fits a slot even in wide fallback fonts */
+.slot-pick span { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); line-height: 1.3; letter-spacing: .06em; color: var(--dim); }      /* a long list of days takes a second row */
 .slot.off .slot-pick b { color: var(--dim); }
 .slot .switch { width: 64px; height: 36px; }
 .slot .switch i { top: 3px; left: 3px; width: 26px; height: 26px; }
@@ -203,7 +204,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .setup-left { display: grid; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; }
 .fields { display: grid; gap: 8px; }
 .field { display: grid; grid-template-columns: 1fr auto; align-items: center; background: var(--tile); border: 2px solid var(--line); border-radius: 12px; padding: 8px 16px; }
-.field span { font-family: var(--mono); font-size: 15px; color: var(--dim); letter-spacing: .08em; }
+.field span { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); letter-spacing: .08em; }
 .field b { font-family: var(--mono); font-size: 30px; color: var(--white); min-width: 120px; text-align: right; letter-spacing: .12em; }
 .field.on { border-color: var(--glow); }
 .field.on .caret { display: inline-block; width: 3px; height: 28px; background: var(--glow); margin-left: 4px; vertical-align: -4px; }
@@ -212,8 +213,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .setup-right { display: grid; gap: 18px; align-content: start; }
 .opts4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .opts4 .opt { padding: 10px 0; font-size: 19px; }
-.stepper { display: flex; align-items: center; gap: 6px; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
-.stepper button { min-width: 48px; height: 48px; padding: 0 8px; font-size: 26px; color: var(--glow); text-align: center; }
+.stepper { display: flex; align-items: center; gap: 8px; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.stepper button { min-width: var(--sw-kiosk-control); height: var(--sw-kiosk-control); padding: 0 8px; font-size: 26px; color: var(--glow); text-align: center; }
 .stepper b { font-size: 21px; min-width: 104px; text-align: center; }
 
 /* stars: filled when earned, an outline when not, so they read without colour too */
@@ -224,12 +225,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* spotlight: the part of the screen the current task is about */
 .spot { position: relative; border-color: var(--sun) !important; box-shadow: 0 0 0 2px var(--sun), 0 0 24px rgba(255,194,60,.35); }
-.spot::after { content: "YOUR MISSION"; position: absolute; top: -12px; right: 14px; background: var(--sun); color: var(--deep); font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .08em; padding: 2px 8px; border-radius: 6px; }
+.spot::after { content: "YOUR MISSION"; position: absolute; top: -12px; right: 14px; background: var(--sun); color: var(--deep); font-family: var(--mono); font-size: var(--sw-kiosk-text-min); font-weight: 700; letter-spacing: .08em; padding: 2px 8px; border-radius: 6px; }
 .bar-btn.spot::after { top: auto; bottom: -22px; right: 0; }
 
 /* news on the home screen (daytime only) and on the wake-up screen */
 .news { position: absolute; left: 28px; right: 28px; top: 76px; z-index: 3; background: var(--sun); color: var(--deep); border-radius: var(--sw-kiosk-radius-tile); padding: 12px 20px; font-size: 22px; font-weight: 900; display: flex; gap: 12px; align-items: center; text-align: left; }
-.news small { margin-left: auto; font-family: var(--mono); font-size: 14px; font-weight: 700; }
+.news small { margin-left: auto; font-family: var(--mono); font-size: var(--sw-kiosk-text-min); font-weight: 700; }
 .wake-news { position: absolute; left: 28px; right: 28px; bottom: 132px; display: grid; gap: 8px; }
 .wake-news div { background: rgba(255,255,255,.85); color: var(--deep); border-radius: 12px; padding: 10px 18px; font-size: 22px; font-weight: 800; text-align: left; display: flex; gap: 10px; align-items: center; }
 .remind { position: absolute; left: 0; right: 0; top: 0; z-index: 20; background: var(--sun); color: var(--deep); font-size: 30px; font-weight: 900; text-align: center; padding: 14px; }
@@ -242,7 +243,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .lv-tab { background: var(--panel); border: 2px solid var(--line); border-radius: var(--sw-kiosk-radius-panel); padding: 10px 18px; display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 4px 12px; text-align: left; }
 .lv-tab .star { width: 48px; height: 48px; grid-row: span 2; }
 .lv-tab b { font-family: var(--display); font-size: 26px; color: var(--white); }
-.lv-tab span { font-family: var(--mono); font-size: 14px; color: var(--dim); letter-spacing: .06em; }
+.lv-tab span { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); letter-spacing: .06em; }
 .lv-tab[aria-selected="true"] { border-color: var(--glow); background: var(--picked); }
 .lv-tab.locked { border-style: dashed; }        /* locked reads by shape and words, not by fading (contrast) */
 .lv-tab.locked b { color: var(--dim); }
@@ -253,10 +254,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .task.done .tick { border-color: var(--glow); background: var(--glow); color: var(--bg); }
 .task p { margin: 0; font-size: var(--sw-kiosk-text-body); font-weight: 700; line-height: 1.3; }
 .task.done p { color: var(--dim); }
-.t-meta { font-family: var(--mono); font-size: 14px; color: var(--dim); margin-top: 4px; letter-spacing: .02em; }
+.t-meta { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); margin-top: 4px; letter-spacing: .02em; }
 .t-meta .chance { color: var(--glow); }
 .t-alt { font-size: var(--sw-kiosk-text-label); color: var(--dim); margin-top: 4px; }
-.t-acts { display: grid; gap: 6px; }
+.t-acts { display: grid; gap: 20px; }   /* stacked actions (44 to 47px tall) 64px or more apart: each answers a 64px touch */
 .t-act { background: var(--sun); color: var(--deep); border-radius: 999px; padding: 10px 22px; font-size: var(--sw-kiosk-text-body); font-weight: 900; white-space: nowrap; text-align: center; }
 .t-act.alt { background: var(--tile); color: var(--white); border: 1px solid var(--line); }
 .locked-note { background: var(--panel); border: 2px dashed var(--line); border-radius: var(--sw-kiosk-radius-panel); padding: 40px; text-align: center; font-size: 24px; font-weight: 800; color: var(--dim); }
@@ -284,9 +285,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .picks.cols { display: grid; grid-template-columns: 1fr 1fr; }
 .picks.cols .pick { text-align: left; }
 .pick { background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 10px 16px; font-size: 19px; font-weight: 800; }
-.compass { display: grid; grid-template-columns: repeat(3, 72px); grid-template-rows: repeat(3, 56px); gap: 6px; }
+.compass { display: grid; grid-template-columns: repeat(3, 72px); grid-template-rows: repeat(3, var(--sw-kiosk-control)); gap: 8px; }
 .compass .pick { padding: 0; text-align: center; font-family: var(--mono); }
-.compass i { display: grid; place-items: center; color: var(--dim); font-style: normal; font-size: 14px; }
+.compass i { display: grid; place-items: center; color: var(--dim); font-style: normal; font-size: var(--sw-kiosk-text-min); }
 .f-two { display: grid; grid-template-columns: auto 1fr; gap: 30px; align-items: start; }
 .because { background: var(--panel); border-radius: var(--sw-kiosk-radius-tile); padding: 14px 18px; font-size: var(--sw-kiosk-text-body); }
 
@@ -298,7 +299,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .lb-ring { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .lb-ring svg { width: 170px; height: 170px; }
 .lb-ring b { font-size: 21px; }
-.lb-ring span { font-family: var(--mono); font-size: 14px; color: var(--dim); }
+.lb-ring span { font-family: var(--mono); font-size: var(--sw-kiosk-text-min); color: var(--dim); }
 .list.small li { font-size: 19px; padding: 8px 2px; }
 .lb-best p { font-size: var(--sw-kiosk-text-small); color: var(--dim); margin: 8px 0 0; }
 
@@ -310,10 +311,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .keypad.small { grid-template-columns: repeat(3, 100px); grid-auto-rows: 64px; }
 .gu-main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; min-height: 0; }
 .gu-tasks { overflow-y: auto; }
-.gu-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 17px; }
-.gu-row small { font-family: var(--mono); color: var(--dim); font-size: 13px; }
-.gu-row .opt { padding: 6px 12px; font-size: var(--sw-kiosk-text-label); }
-.gu-lv { font-family: var(--mono); color: var(--sun); font-size: 14px; margin-top: 8px; }
+.gu-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 6px 0; min-height: calc(var(--sw-kiosk-target) + 1px); border-bottom: 1px solid var(--line); font-size: 17px; }
+.gu-row small { font-family: var(--mono); color: var(--dim); font-size: var(--sw-kiosk-text-min); }
+.gu-row .opt { min-height: 0; padding: 6px 12px; font-size: var(--sw-kiosk-text-label); }
+.gu-lv { font-family: var(--mono); color: var(--sun); font-size: var(--sw-kiosk-text-min); margin-top: 8px; }
 .gu-side { display: grid; grid-template-rows: auto auto 1fr; gap: 14px; align-content: start; }
 .gu-btns { display: grid; gap: 8px; }
 .gu-btns .opt { font-size: var(--sw-kiosk-text-body); }
@@ -337,10 +338,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #sky.full .moon-now { grid-row: auto; align-items: flex-end; padding: 2px 18px; }
 #sky.full .moon-now svg { width: 144px; height: 144px; flex: none; }
 #sky.full .moon-now > div { align-self: center; }
-#sky.full .moon-now .list-title { font-size: 14px; }
+#sky.full .moon-now .list-title { font-size: var(--sw-kiosk-text-min); }
 #sky.full .moon-now b { font-size: 30px; line-height: 1.15; }
 #sky.full .moon-now div > span:last-child { font-size: var(--sw-kiosk-text-label); }
-#sky.full .stat { padding: 8px 16px; }
+#sky.full .stat { padding: 8px 10px; }
 #sky.full .list li { padding: 3px 2px; font-size: var(--sw-kiosk-text-body); }
 #sky.full .moon-day svg { width: 54px; height: 54px; }
 #sky.full .moon-day.today svg { width: 64px; height: 64px; }
@@ -355,7 +356,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @keyframes fresh { 50% { box-shadow: 0 0 0 4px var(--glow), 0 0 30px rgba(63,224,197,.7); } }
 @media (prefers-reduced-motion: reduce) { .fresh { animation: none; outline: 3px solid var(--glow); } }
 .tile.waiting { border-style: dashed; }
-.tile.waiting small { font-size: 14px; color: var(--dim); font-weight: 500; }
+.tile.waiting small { font-size: var(--sw-kiosk-text-min); color: var(--dim); font-weight: 500; }
 .tile .plug { font-size: var(--sw-kiosk-text-label); font-weight: 800; color: var(--glow); border: 1px solid var(--glow); border-radius: 999px; padding: 4px 14px; }
 
 /* ---- the reveal after a mission code (app.js codeEffect) ---- */
@@ -367,6 +368,23 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .fx-piece > button.go { color: var(--glow); }
 .fx-digit { place-self: center; font-family: var(--mono); font-weight: 400; font-size: 56px; color: var(--glow); }
 .code-show i { font-style: normal; display: inline-block; }
+
+/* ---- touch: a kid's fingertip is about 10 mm, so every button answers a touch at least --sw-kiosk-target across
+   (64px, about 8 mm on the 7" panel), even where it's drawn smaller. The extra area is an invisible ::before (::after
+   is the "YOUR MISSION" tag), so the look stays the same.
+   - In a grid of controls: drawn at least --sw-kiosk-control (56px) and 8px apart, each reaching
+     --sw-kiosk-reach (4px) into the gap, so neighbours meet in the middle and never take each other's taps.
+   - Standing on its own (a top-bar button, Back, Close, Show me, a slot's little switch): reaches as far as it needs.
+   :where keeps this at zero specificity, so a control placed absolutely keeps its place. ---- */
+:where(button) { position: relative; }
+:where(button)::before {
+  content: ""; position: absolute;
+  inset: max(calc(-1 * var(--sw-kiosk-reach) - var(--border, 0px)), min(0px, calc((100% - var(--sw-kiosk-target)) / 2)));
+}                                   /* --border: ::before is placed from inside the border, the reach from outside it */
+:is(.bar-btn, .gear-chip, .back, .pop-close, .t-act, .switch, .gu-row .opt)::before { inset: min(0px, calc((100% - var(--sw-kiosk-target)) / 2)); }
+#home .bar :is(.bar-btn, .gear-chip)::before { top: auto; bottom: -6px; height: max(100%, var(--sw-kiosk-target)); }   /* reach up into the margin, not down onto the mission card's tag */
+:is(.opt, .pick, .field, .stepper button) { min-height: var(--sw-kiosk-control); }
+:is(.opt, .pick, .field) { --border: 2px; }
 
 /* ---- small movements: things arrive, answer a touch, and settle. None of it for "reduce motion". ---- */
 @media (prefers-reduced-motion: no-preference) {

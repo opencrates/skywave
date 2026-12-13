@@ -8,6 +8,8 @@
 // - Words are covered by a picture, a panel or anything else drawn over them.
 // - Words are cut short with "...".
 // - A heading bar's item wraps onto a second line.
+// - A button answers a touch less than 64 stage px across (its own box plus the invisible touch area style.css gives
+//   small controls), or its touch area takes taps from the visible part of another button.
 // Axe checks the accessibility rules; this checks what an eye would catch.
 const { expect } = require("@playwright/test");
 
@@ -45,6 +47,26 @@ async function problems(page) {
       const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
       const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
       if (w > 1 && h > 1) out.push(`${label(a)} overlaps ${label(b)}`);
+    }
+    // A kid's fingertip is about 10 mm: --sw-kiosk-target (64 stage px, about 8 mm on the 7" panel) is the least a
+    // button answers, whatever size it's drawn, and no touch area may reach over another button's visible edge.
+    const TARGET = 64, box = stage, at = (x, y) => document.elementFromPoint(x, y);
+    for (const b of buttons) {
+      if (b.disabled) continue;
+      const r = b.getBoundingClientRect(), s = Math.sqrt((r.width * r.height) / (b.offsetWidth * b.offsetHeight)) || 1;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const mine = e => !!e && (e === b || b.contains(e));
+      if (!mine(at(cx, cy))) continue;                     // not on top here on purpose (under a form, or scrolled)
+      let edge = box;                                      // a finger at the very edge of a scrolling list scrolls it
+      for (let a = b.parentElement; a && a !== layer; a = a.parentElement) if (scrolls(a)) { edge = a.getBoundingClientRect(); break; }
+      const inside = (x, y, a) => x > a.left && x < a.right - 1 && y > a.top && y < a.bottom - 1;
+      let short = undefined;                               // walk out from the middle each way while the button still answers
+      const reach = (dx, dy) => { let d = 0; for (; d < TARGET; d++) { const x = cx + dx * d * s, y = cy + dy * d * s; if (!inside(x, y, box)) return d; if (!inside(x, y, edge)) return TARGET; const e = at(x, y); if (!mine(e)) { short ??= e; break; } } return d; };
+      const across = Math.min(reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1));
+      if (across < TARGET - 2) out.push(`${label(b)} (${Math.round(r.width / s)}x${Math.round(r.height / s)}) answers a touch only ${across}px across, not ${TARGET}: ${short ? label(short) : "nothing"} answers next to it`);   // 2px slack: neighbours meet on a sub-pixel line
+      const other = [[cx, r.top + 2], [cx, r.bottom - 2], [r.left + 2, cy], [r.right - 2, cy]].map(([x, y]) => at(x, y)?.closest("button"))
+        .find(o => o && o !== b && !o.contains(b) && !b.contains(o));
+      if (other) out.push(`${label(b)}: its edge answers ${label(other)}`);
     }
     for (const panel of [...layer.querySelectorAll(".panel")].filter(shown)) {
       if (scrolls(panel)) continue;

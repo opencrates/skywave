@@ -100,10 +100,15 @@ glow, and the alarm's sunrise still brightens, because the sunrise is the alarm.
 
 **Colors.** The `--sw-screen-*` tokens, dark in every mode: the screen stays a screen.
 
-### Mapping the app's colors
+### How the app uses the tokens
 
-Command Center's palette is the `--sw-screen-*` set in `theme.json`, one for one, and `test_screen_tokens_mirror_command_center` fails if the
-two drift apart. If the app's colors change, change `theme.json` to match in the same commit.
+The Pi may be offline and the app has no build step, so it gets one small static file: `tools/center_tokens.py`
+writes `apps/center/ui/tokens.css` (every `--sw-screen-*` and `--sw-kiosk-*` token, and the three font stacks) from
+`theme.json`, and `index.html` loads it before `style.css`. Change `theme.json`, run the tool, never edit
+`tokens.css`; `test_command_center_draws_with_the_design_tokens` fails if the file is stale, if `style.css` names a
+color of its own, or if it uses a token the file doesn't define.
+
+`style.css` keeps short names as its handles on the tokens, so its rules stay readable:
 
 | Command Center (`style.css`) | Skywave token | Value | Use |
 |---|---|---|---|
@@ -116,11 +121,29 @@ two drift apart. If the app's colors change, change `theme.json` to match in the
 | `--glow` | `--sw-screen-glow` | `#3FE0C5` | radar teal |
 | `--sun` | `--sw-screen-sun` | `#FFC23C` | labels, the sun |
 | `--moon` | `--sw-screen-moon` | `#F4ECD0` | the moon |
-| `#fff` (titles, big numbers) | `--sw-screen-white` | `#FFFFFF` | |
-| a locked tile (`opacity: .45`) | `--sw-screen-locked` | `#7A93B3` | a locked name at 4.9:1, instead of fading the whole tile |
+| `--white` | `--sw-screen-white` | `#FFFFFF` | titles, big numbers |
+| `--black` | `--sw-screen-black` | `#000000` | the screen's edge, the code display |
+| `--deep` | `--sw-screen-deep` | `#10213A` | text on `--sun`; the cheer card, alarm ring and gear banner |
+| `--picked` | `--sw-screen-picked` | `#0B2B3A` | a pressed or chosen button |
+| `--on` | `--sw-screen-on` | `#0B3A3A` | a switch or slider that is on |
+| `--photo` | `--sw-screen-photo` | `#050A18` | behind a photo while it loads |
+| `--caption` | `--sw-screen-caption` | `#CFE0F5` | a caption's second line |
+| `--piece` | `--sw-screen-piece` | `#15406A` | a piece flying in as a power unlocks |
+| `--bedside` | `--sw-screen-bedside` | `#C0392B` | the bedside clock at night (3:1 on black, kind to sleepy eyes) |
 | `--display`, `--body`, `--mono` | `--oc-font-display`, `--oc-font-body`, `--oc-font-mono` | Chakra Petch, Nunito, JetBrains Mono | bundled in `ui/fonts/` |
 
-**Moving the app onto the tokens** is ready on the branch `command-center-kiosk`, held back from the Christmas
-bundle until it's approved. It adds `apps/center/ui/tokens.css` (written from `theme.json` by
-`tools/center_tokens.py`), points `style.css` at it without changing a pixel, gives every small control an invisible
-64px touch area, and raises the smallest text to 16px. This section describes the app as it is on `main` until then.
+Sizes, radii and the motion vocabulary are used as `--sw-kiosk-*` tokens directly. Glows and shadows stay as
+`rgba()` of these colors; the drawings `app.js` makes (the moon, the alarm ring) use the same values.
+
+**Touch in practice.** Every button carries an invisible `::before` that makes the area it answers at least
+`--sw-kiosk-target` across, so the look stays the same. Controls in a grid are drawn at least `--sw-kiosk-control`
+and sit 8px apart, and each reaches `--sw-kiosk-reach` into the gap: neighbours meet in the middle and never take
+each other's taps. A control that stands on its own (a top-bar button, Back, Close, Show me, a slot's little switch,
+Mark done) is drawn smaller so the screen doesn't look like a keypad, and reaches as far as it needs; the home bar's
+buttons reach up into the margin rather than down onto the mission card. Stacked Show me buttons sit 20px apart for
+the same reason. The browser tests' layout check (`e2e/tidy.js`) walks out from the middle of every button on every
+screen, pop-up and form, in both font sets, and fails if one answers less than 64px or answers on another's edge.
+
+**Checking a change.** Run `npm run e2e`: it lays out every screen at 1280 x 720 and on the portrait panel both ways
+up, with the app's fonts and with wide fallback fonts, and checks touch sizes, overlaps and cut-off words. Then look
+at a new screen at the panel's size yourself.

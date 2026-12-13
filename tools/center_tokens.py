@@ -10,6 +10,7 @@ Change design/theme.json, never tokens.css.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -33,7 +34,9 @@ def render() -> str:
 
 
 def main(argv=None) -> int:
-    check = "--check" in (sys.argv[1:] if argv is None else argv)
+    ap = argparse.ArgumentParser(description="Write apps/center/ui/tokens.css from design/theme.json.")
+    ap.add_argument("--check", action="store_true", help="only report whether tokens.css is up to date (exit 1 if not)")
+    check = ap.parse_args(argv).check
     text = render()
     if check:
         if not OUT.exists() or OUT.read_text() != text:

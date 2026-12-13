@@ -1106,9 +1106,14 @@ def test_command_center_draws_with_the_design_tokens():
     css = (ui / "style.css").read_text().replace("linear-gradient(transparent, #000 30%, #000 70%, transparent)", "")
     assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", css) == []
     assert "--bg: var(--sw-screen-bg)" in css and "--glow: var(--sw-screen-glow)" in css and "--display: var(--oc-font-display)" in css
-    used = set(re.findall(r"var\((--sw-[\w-]+)", css))
-    defined = set(re.findall(r"(--sw-[\w-]+):", (ui / "tokens.css").read_text()))
-    assert used and used <= defined, used - defined
+    tokens = (ui / "tokens.css").read_text()
+    defined = set(re.findall(r"(--[\w-]+):", tokens + css))
+    used = set(re.findall(r"var\((--[\w-]+)\)", css))          # var(--x, fallback) may name something set later
+    assert {u for u in used if u.startswith("--sw-")} and used <= defined, used - defined
+    named = r"\b(white|black|red|green|blue|yellow|orange|gr[ae]y|purple|pink|navy|teal|cyan|magenta|silver|gold)\b"
+    assert not re.search(r"(?:color|background|border|fill|stroke|outline|shadow)[\w-]*\s*:[^;{}]*" + named, re.sub(r"--[\w-]+", "--x", css), re.I)
+    for k, v in re.findall(r"(--[\w-]+): (.*?);", tokens):
+        assert v and "{" not in v, (k, v)                                # every reference in theme.json resolved
 
 
 def test_center_tokens_check_spots_a_stale_file(tmp_path, monkeypatch):
@@ -1121,6 +1126,9 @@ def test_center_tokens_check_spots_a_stale_file(tmp_path, monkeypatch):
     assert tool.main([]) == 0 and tool.main(["--check"]) == 0
     (tmp_path / "tokens.css").write_text(tool.render().replace("#06101E", "#000000"))
     assert tool.main(["--check"]) == 1
+    with pytest.raises(SystemExit):                                       # a typo never falls through to writing
+        tool.main(["--chek"])
+    assert (tmp_path / "tokens.css").read_text() != tool.render()
 
 
 def test_every_page_uses_only_tokens_it_defines(site):

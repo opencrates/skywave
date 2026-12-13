@@ -19,11 +19,11 @@ steps:
 - id: sw-s01
   title: Download Skywave's software
   text: >-
-    First, so you know you have it before the card is erased: download the skywave-bundle zip from the newest
-    release on Skywave's GitHub page and unzip it. You get a folder named skywave-bundle.
-  link: https://github.com/opencrates/skywave/releases/latest
+    First, so you know you have it before the card is erased: on Skywave's releases page, open the newest release,
+    download skywave-bundle.zip under Assets, and unzip it. You get a folder named skywave-bundle.
+  link: https://github.com/opencrates/skywave/releases
   check: The skywave-bundle folder has install.sh and START-HERE.txt directly inside it.
-  verify: The first release with this download isn't posted yet.
+  verify: The newest download is a pre-release; it hasn't been installed on a real Pi yet.
 - id: sw-s02
   title: Get Raspberry Pi Imager
   text: >-

@@ -44,10 +44,10 @@ steps:
     Imager asks for settings before it writes. Hostname skywave (that's how you'll find it later). Localisation:
     your capital city (it sets the Wi-Fi country), your time zone and your keyboard. A user name and a password for
     the Pi: keep them with your Wi-Fi password, you'll need them today. Your Wi-Fi's name and password. Remote
-    access: turn on SSH and sign in with your password. If it offers Raspberry Pi Connect, leave it off: Skywave
-    doesn't use it. Then write the card. Imager says it will erase the card; that's expected.
+    access: turn on Enable SSH and choose Use password authentication. On the next page leave Enable Raspberry Pi
+    Connect off: Skywave doesn't use it. Then write the card. Imager says it will erase the card; that's expected.
   check: Imager says the card is written and checked. If it didn't eject the card, eject it.
-  verify: The exact button and switch names on each settings page are still to be photographed on Imager 2.0.12.
+  verify: Whether Raspberry Pi Connect starts on or off hasn't been seen yet; the other names come from Imager 2.0.12.
 - id: sw-s05
   title: Copy Skywave onto the card
   text: >-
@@ -103,6 +103,10 @@ troubles:
     of devices shows skywave and its address: type ssh <your user name>@<that address> instead. If skywave isn't on
     that list, the Wi-Fi name or password in Imager was probably mistyped: write the card again from step 3, and
     copy Skywave onto it again (step 5), because writing erases it.
+- problem: It says Connection refused
+  fix: >-
+    The Pi is on the Wi-Fi but hasn't finished its first start: SSH switches on last. That's normal for up to about
+    15 minutes after you first plug it in. Wait a few minutes and type the line again.
 - problem: Windows says ssh isn't recognized
   fix: Add OpenSSH Client in Windows Settings, under Optional features, then open PowerShell again.
 - problem: Your computer warns that the remote host identification has changed

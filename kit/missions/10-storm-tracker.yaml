@@ -4,8 +4,8 @@ icon: zap
 color: '#E5552F'
 freq: 500 kHz
 unlock:
-  code: '500'
-  why: 500 kHz, the radio band lightning crackles loudest in
+  code: '50000'
+  why: lightning heats the air to about 50,000 degrees Fahrenheit
 build_minutes: 45
 prep:                                 # the grown-up's hands-on time to get this box ready; nobody has timed it yet
   minutes: 45

@@ -4,9 +4,9 @@ icon: dish
 color: '#2B8FD0'
 freq: 1694 MHz
 unlock:
-  code: '1694'
+  code: '22236'
   hardware: rtlsdr          # Command Center can see the receiver stick on its USB port
-  why: 1694 MHz, where weather satellites send their pictures
+  why: weather satellites sit 22,236 miles up and seem to hang still
 build_minutes: 120
 prep:                                 # the grown-up's hands-on time to get this box ready; nobody has timed it yet
   minutes: 75

@@ -23,7 +23,12 @@ def test_every_mission_has_its_own_numeric_code():
 
 def test_codes_are_the_missions_key_numbers():
     codes = {m["mission"]: m["unlock"]["code"] for m in KIT if m["mission"] != 1}
-    assert codes[2] == "1090" and codes[3] == "433" and codes[4] == "915" and codes[9] == "1694"
+    assert codes[2] == "1090" and codes[3] == "433" and codes[4] == "915" and codes[5] == "1575"
+    assert codes[6] == "10000"          # NIST: station WWV broadcasts the time on 10 MHz
+    assert codes[7] == "1361"           # NASA: total solar irradiance, about 1361 W/m2
+    assert codes[8] == "186282"         # NIST: the speed of light, in miles per second
+    assert codes[9] == "22236"          # NOAA/NASA GOES-R: geostationary altitude in miles
+    assert codes[10] == "50000"         # weather.gov: how hot lightning gets, degrees Fahrenheit
 
 
 def test_the_checker_passes_the_real_kit():

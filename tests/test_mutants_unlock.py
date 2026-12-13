@@ -86,7 +86,7 @@ def test_ready_without_the_stick_says_so_and_stays_waiting(kit, log, usb):
 
 
 def test_missions_with_nothing_to_detect_trust_the_tap(kit, log, usb):
-    unlock.enter(kit, log, NOW, "902")                                   # Outpost: radio module, nothing on USB to see
+    unlock.enter(kit, log, NOW, "186282")                                   # Outpost: radio module, nothing on USB to see
     _, out = unlock.ready(kit, log, NOW, 8)
     assert out["ok"] and out["found"] is None
 

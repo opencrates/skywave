@@ -350,8 +350,9 @@ def beep(h: Host) -> Check:
 REPORT_COMMANDS = [          # (title, command): what a person helping from far away needs to know about this Pi
     ("Pi", ["cat", "/proc/device-tree/model"]), ("Kernel", ["uname", "-r"]),
     ("OS", ["sh", "-c", ". /etc/os-release && echo $PRETTY_NAME"]),
-    ("Versions", ["sh", "-c", "chromium --version; wpctl --version | head -2; bluetoothctl --version; python3 --version; "
-                              "cat /opt/skywave/current/VERSION"]),
+    # wpctl has no --version: WirePlumber, PipeWire and the window manager say their own
+    ("Versions", ["sh", "-c", "chromium --version; wireplumber --version | tail -1; pipewire --version | tail -1; "
+                              "labwc --version; bluetoothctl --version; python3 --version; cat /opt/skywave/current/VERSION"]),
     ("Sound outputs", ["wpctl", "status"]), ("Radios", ["rfkill", "list"]),
     ("Bluetooth controller", ["bluetoothctl", "show"]),
     ("Clock", ["timedatectl", "show", "-p", "NTPSynchronized", "-p", "NTPService", "-p", "TimeUSec"]),

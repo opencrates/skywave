@@ -210,6 +210,12 @@ def test_report_lists_fixes_only_for_problems_and_counts_them():
     assert doctor.report(doctor.run_all(Pi())).endswith("All good.") and "fix:" not in doctor.report(doctor.run_all(Pi()))
 
 
+def test_the_reports_version_line_only_asks_programs_that_can_answer():
+    versions = next(cmd for name, cmd in doctor.REPORT_COMMANDS if name == "Versions")[-1]
+    assert "wpctl --version" not in versions                      # a real Pi: "Error: Unknown option --version"
+    assert "wireplumber --version" in versions and "pipewire --version" in versions
+
+
 def test_the_report_never_names_a_zip_a_place_or_an_address():
     text = doctor.report(doctor.run_all(Pi()))
     assert not any(ch.isdigit() for ch in "".join(w for w in text.split() if w.startswith("zip")))

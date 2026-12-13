@@ -336,10 +336,13 @@ def tone(path: Path, hz: int = 660, seconds: float = 0.6, rate: int = 22050) -> 
 
 
 def beep(h: Host) -> Check:
+    sound = check_sound(h)                  # PipeWire plays into a "Dummy Output" happily: don't ask if it was heard
     with tempfile.TemporaryDirectory() as d:
         wav = Path(d) / "chime.wav"
         tone(wav)
         rc, out = h.run(["pw-play", str(wav)])
+    if rc == 0 and sound.status != "ok":
+        return Check("beep", "warn", "played a chime, but " + sound.detail, sound.fix)
     if rc == 0:
         return Check("beep", "ok", "played a chime: did you hear it?")
     return Check("beep", "fail", "could not play a sound: " + out[:120], "run skywave-doctor and read the sound line")

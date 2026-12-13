@@ -520,6 +520,13 @@ def test_low_volume_is_reported_as_the_percentage_it_is():
     assert check(Pi(volume=(0, "Volume: 0.19")), "sound")[1] == "the speaker volume is very low (19%)"
 
 
+def test_the_beep_never_asks_if_you_heard_it_when_there_is_no_speaker():
+    out = io.StringIO()                                    # a real Pi with no speaker: the chime goes to "Dummy Output"
+    doctor.main(["--beep"], Pi(wpctl=(0, WPCTL_NO_USB)), out)
+    text = out.getvalue()
+    assert "WARN  beep      played a chime, but no speaker seen" in text and "did you hear it" not in text
+
+
 def test_the_beep_says_what_it_did(tmp_path):
     h = Pi()
     out = io.StringIO()

@@ -59,9 +59,10 @@ steps:
   title: Start the computer once
   text: >-
     Slide the card into the slot under the Raspberry Pi 5, and plug in Box 1's power supply. No screen is needed.
-    The first start sets up the user and the Wi-Fi from your settings, so give it about five minutes.
-  check: The green light on the computer's board lights up. Wait the full five minutes before the next step.
-  verify: How long the first start takes, and whether it restarts once on its own, is still to be timed on a real Pi.
+    The first start sets up the user and the Wi-Fi from your settings and tidies up the card, so give it about 15
+    minutes before the next step, even if the light looks calm sooner.
+  check: The green light on the computer's board lights up. Wait the full 15 minutes before the next step.
+  verify: Timed once so far, on a real Pi 5 with a 32 GB card, where it answered after about 12 minutes.
 - id: sw-s07
   title: Run the installer
   text: >-
@@ -98,7 +99,7 @@ build_day: >-
 troubles:
 - problem: skywave.local isn't found
   fix: >-
-    Give it two more minutes, and check your computer is on the same Wi-Fi. Still nothing? Your Wi-Fi router's list
+    Give it five more minutes (the first start can take 15), and check your computer is on the same Wi-Fi. Still nothing? Your Wi-Fi router's list
     of devices shows skywave and its address: type ssh <your user name>@<that address> instead. If skywave isn't on
     that list, the Wi-Fi name or password in Imager was probably mistyped: write the card again from step 3, and
     copy Skywave onto it again (step 5), because writing erases it.

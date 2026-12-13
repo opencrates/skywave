@@ -1090,16 +1090,37 @@ def test_pages_use_tokens_not_raw_colors_or_fonts():
         assert "fonts.googleapis" not in text and "Chakra Petch" not in text and "Nunito" not in text, name
 
 
-def test_screen_tokens_mirror_command_center():
-    """The kid page draws Command Center's screens with --sw-screen-* tokens; they match the app's own palette, so a
-    drawing never drifts from the real screen (design/README.md has the mapping)."""
-    from opencrate import design
-    own = design.resolved(design.load(ROOT / "design/theme.json"), "light")
-    app = (ROOT / "apps/center/ui/style.css").read_text()
-    for token, var in {"screen-bg": "bg", "screen-panel": "panel", "screen-tile": "tile", "screen-line": "line", "screen-ink": "ink",
-                       "screen-dim": "dim", "screen-sun": "sun", "screen-moon": "moon"}.items():
-        assert re.search(rf"--{var}: *{re.escape(own['sw-' + token])}\b", app, re.I), (token, var)
-    assert re.search(r"--glow: *#3FE0C5", app)
+def test_command_center_draws_with_the_design_tokens():
+    """Command Center is the kiosk layer of Skywave's design system (design/README.md): tools/center_tokens.py writes
+    its tokens.css from design/theme.json, the page loads it before style.css, and style.css names no color of its
+    own, so the app, the kid page's drawings of it and the reference page never drift apart."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("center_tokens", ROOT / "tools/center_tokens.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    ui = ROOT / "apps/center/ui"
+    assert (ui / "tokens.css").read_text() == tool.render(), "run: uv run python tools/center_tokens.py"
+    assert tool.main(["--check"]) == 0
+    page = (ui / "index.html").read_text()
+    assert page.index('href="tokens.css"') < page.index('href="style.css"')
+    css = (ui / "style.css").read_text().replace("linear-gradient(transparent, #000 30%, #000 70%, transparent)", "")
+    assert re.findall(r"#[0-9A-Fa-f]{3,8}\b", css) == []
+    assert "--bg: var(--sw-screen-bg)" in css and "--glow: var(--sw-screen-glow)" in css and "--display: var(--oc-font-display)" in css
+    used = set(re.findall(r"var\((--sw-[\w-]+)", css))
+    defined = set(re.findall(r"(--sw-[\w-]+):", (ui / "tokens.css").read_text()))
+    assert used and used <= defined, used - defined
+
+
+def test_center_tokens_check_spots_a_stale_file(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("center_tokens", ROOT / "tools/center_tokens.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    monkeypatch.setattr(tool, "OUT", tmp_path / "tokens.css")
+    assert tool.main(["--check"]) == 1
+    assert tool.main([]) == 0 and tool.main(["--check"]) == 0
+    (tmp_path / "tokens.css").write_text(tool.render().replace("#06101E", "#000000"))
+    assert tool.main(["--check"]) == 1
 
 
 def test_every_page_uses_only_tokens_it_defines(site):

@@ -64,7 +64,7 @@ def test_every_api_answers_json_and_is_not_cached(srv, path):
 
 
 def test_static_ui_served(srv):
-    for path in ("/", "/index.html", "/app.js", "/style.css"):
+    for path in ("/", "/index.html", "/app.js", "/tokens.css", "/style.css"):
         code, _, body = request(srv, "GET", path)
         assert code == 200 and body
 

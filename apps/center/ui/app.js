@@ -813,7 +813,7 @@ function alarmShow(a) {
   $("bedside").style.backgroundColor = `rgb(${mix(a.progress).join(",")})`;
   $("bedClock").textContent = now().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz.zone }).replace(/ [AP]M/, "");
   $("bedSub").textContent = mode === "glow" ? `WAKING UP · ALARM ${a.alarm}` : `ALARM ${a.alarm}`;
-  const light = a.progress > .55; $("bedClock").style.color = light ? "#10213A" : "#C0392B"; $("bedSub").style.color = light ? "#10213A" : "#C0392B";
+  const light = a.progress > .55; $("bedClock").style.color = light ? "var(--deep)" : "var(--bedside)"; $("bedSub").style.color = light ? "var(--deep)" : "var(--bedside)";
   if (mode === "glow") { $("ring").hidden = true; $("bedClock").hidden = false; $("bedSub").hidden = false; }
   if (SONG && SONG.name !== a.sound) endAlarmSong();        // the next alarm took over: its sound alone
   const quietNow = Date.now() > soundEnds;                  // never start the sound over itself

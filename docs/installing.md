@@ -6,23 +6,12 @@ items, and `skywave-doctor` is how each one is checked on the day.
 
 ## For a family
 
-1. Write **Raspberry Pi OS (64-bit), the one with the desktop** to the memory card with Raspberry Pi Imager
-   (2.x). In its settings: a hostname, a user and password, the Wi-Fi, SSH on, and the time zone.
-2. Copy the `skywave-bundle` folder onto the card's boot partition (it shows up as `bootfs`).
-3. Put the card in the Pi and power on. From another computer on the same Wi-Fi:
-
-   ```bash
-   ssh <your user>@skywave.local
-   sudo bash /boot/firmware/skywave-bundle/install.sh
-   ```
-
-4. The Pi restarts into Command Center. A grown-up types the ZIP code and a PIN. Then:
-
-   ```bash
-   skywave-doctor
-   ```
-
-   Every line should say `ok`. A line that says `WARN` or `FAIL` ends with the command that fixes it.
+The steps a grown-up follows live in `kit/software.yaml`. They are published as
+[opencrates.org/skywave/guide/software.html](https://opencrates.org/skywave/guide/software.html) and copied into the
+bundle as `START-HERE.txt`, so change them there, never here. In short: Raspberry Pi Imager writes Raspberry Pi OS
+(64-bit, with the desktop) with hostname `skywave`, the Wi-Fi and SSH set; the `skywave-bundle` folder is copied onto
+the card's `bootfs`; the Pi starts once; then over SSH `sudo bash /boot/firmware/skywave-bundle/install.sh` (current
+Raspberry Pi OS asks for the user's password on `sudo`), and the Pi restarts into Command Center.
 
 Raspberry Pi OS no longer includes Chromium, so the installer fetches it from the Raspberry Pi OS repositories: the Pi
 needs the internet once. Everything else is in the bundle.

@@ -6,7 +6,7 @@
 
     skywave-bundle/
       install.sh               the installer (deploy/install.sh)
-      START-HERE.txt           the three commands
+      START-HERE.txt           the steps, from kit/software.yaml (the same as guide/software.html)
       SHA256SUMS               every other file, checked by the installer before it does anything
       release/skywave-<version>.tar.gz   the app, the kit and the service file (git's own list of files: no private data)
       wheels/*.whl             the Python packages, built for 64-bit Raspberry Pi OS (aarch64, Python 3.13)
@@ -164,21 +164,36 @@ def get_wheels(dest: Path, python_version: str) -> None:
         raise SystemExit("no wheels were downloaded")
 
 
-START_HERE = """Skywave: loading a Raspberry Pi
+PAGE = "https://opencrates.org/skywave/guide/software.html"
 
-1. Write Raspberry Pi OS (64-bit, with desktop) to the memory card with Raspberry Pi Imager. In its settings, set a
-   hostname (skywave), a user and password, the Wi-Fi, and turn on SSH.
-2. Copy this whole skywave-bundle folder onto the card's boot partition (it shows up as "bootfs"). Eject it, put it
-   in the Pi, and power on. Wait for the desktop.
-3. From a computer on the same Wi-Fi:       ssh <your user>@skywave.local
-   then:                                    sudo bash /boot/firmware/skywave-bundle/install.sh
-   (or open a terminal on the Pi's own screen and type the second line there).
-4. The Pi restarts into Command Center. Type the ZIP code on the screen, then run:   skywave-doctor
-5. A Bluetooth speaker: switch it on in pairing mode, then   skywave-speaker pair   (add --name WORDS if it lists
-   several devices), then   skywave-doctor --beep   to hear it, and   skywave-doctor --alarm-test   to hear the real alarm.
 
-Needs the internet once, for Chromium. Everything else is in this folder.
-"""
+def start_here(root: Path = ROOT) -> str:
+    """START-HERE.txt: the steps on guide/software.html, from the same kit/software.yaml, as plain text."""
+    import textwrap
+
+    import yaml
+    sw = yaml.safe_load((root / "kit" / "software.yaml").read_text())
+    wrap = lambda text, ind: textwrap.fill(" ".join(text.split()), 100, initial_indent=ind, subsequent_indent="   ", break_on_hyphens=False)
+    out = [f"Skywave: {sw['title'].lower()}", f"The same steps, with pictures as they come: {PAGE}"]
+    if sw["status"] != "ready":
+        out.append(wrap("A draft: no family has followed these steps on their own yet, and lines marked "
+                        "'Not confirmed yet' are unchecked.", ""))
+    out += ["", "You need:"] + [wrap(x, " - ") for x in sw["you_need"]] + [""]
+    for i, st in enumerate(sw["steps"], 1):
+        out += [f"{i}. {st['title']}", wrap(st["text"], "   ")]
+        out += [f"       {c}" for c in st.get("commands", [])]
+        out.append(wrap("Check: " + st["check"], "   "))
+        if st.get("verify"):
+            out.append(wrap("Not confirmed yet: " + st["verify"], "   "))
+        if st.get("link"):
+            out.append("   " + st["link"])
+        out.append("")
+    out += ["On build day", wrap(sw["build_day"], "   "), "", "If something goes wrong"]
+    for t in sw["troubles"]:
+        out.append(wrap(f"{t['problem']}: {t['fix']}", " - "))
+    return "\n".join(out) + "\n"
+
+
 
 
 BUNDLE_ENTRIES = {"install.sh", "START-HERE.txt", "SHA256SUMS", "release", "wheels", "data"}
@@ -208,7 +223,7 @@ def build(out: Path, python_version: str = "3.13", wheels: bool = True, cache: P
             (stage / sub).mkdir()
         make_tar(stage / "release" / f"skywave-{ver}.tar.gz", files, ver, mtime=release_time(files))
         shutil.copy2(ROOT / "deploy" / "install.sh", stage / "install.sh")
-        (stage / "START-HERE.txt").write_text(START_HERE)
+        (stage / "START-HERE.txt").write_text(start_here())
         get_ephemeris(stage / "data" / "de421.bsp", cache)
         get_zip_table(stage / "data" / "zcta.txt", cache)
         if wheels:

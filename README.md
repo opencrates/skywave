@@ -55,8 +55,9 @@ once every step has a family's "this worked".
 
 ## Install it on a Pi
 
-`docs/installing.md` has the steps, what goes where, and how it is tested. In short: Raspberry Pi OS (64-bit, with the
-desktop) on the card, the `skywave-bundle` folder from `tools/make_bundle.py` copied onto it, then
+The grown-up's steps are `kit/software.yaml`, published as `guide/software.html` and copied into the bundle as
+`START-HERE.txt`. `docs/installing.md` has what goes where and how it is tested. In short: Raspberry Pi OS (64-bit,
+with the desktop) on the card, the `skywave-bundle` folder from `tools/make_bundle.py` copied onto it, then
 `sudo bash install.sh` and `skywave-doctor`.
 
 ## Work on it

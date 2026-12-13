@@ -14,7 +14,7 @@ test.afterEach(async ({}, info) => {
   expect(info.pageErrors, "no script errors").toEqual([]);
 });
 
-const PAGES = ["/", "/crate.html", "/guide/", "/guide/m01.html", "/guide/m01-book.html"];
+const PAGES = ["/", "/crate.html", "/guide/", "/guide/m01.html", "/guide/m01-book.html", "/guide/software.html"];
 
 for (const path of PAGES) {
   test(`${path} has no serious accessibility problems`, async ({ page }) => {
@@ -60,6 +60,16 @@ test("guide index links to Mission 1 and says it's a draft", async ({ page }) =>
   await expect(page.locator(".missions li")).toHaveCount(12);
   await expect(page.locator(".missions li").first()).toContainText("Draft: help us test it");
   await page.getByRole("link", { name: "Mission 1: Sky Command" }).click();
+  await expect(page.locator("h1")).toHaveText("Sky Command");
+});
+
+test("a grown-up gets from the crate guide to the software steps, and on to Box 1's guide", async ({ page }) => {
+  await page.goto("/crate.html");
+  await page.getByRole("link", { name: "the software steps" }).click();
+  await expect(page.locator("h1")).toHaveText("Put the software on the memory card");
+  await expect(page.locator(".step")).toHaveCount(8);
+  await expect(page.locator("pre.cmd").filter({ hasText: "sudo bash /boot/firmware/skywave-bundle/install.sh" })).toHaveCount(1);
+  await page.getByRole("link", { name: "Box 1's build guide" }).click();
   await expect(page.locator("h1")).toHaveText("Sky Command");
 });
 

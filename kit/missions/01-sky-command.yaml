@@ -53,8 +53,10 @@ guide:
   # draft: written, not yet built by a test family. ready: every step verified by at least one family.
   status: draft
   grown_up_prep: >-
-    About 20 minutes before build day: put Raspberry Pi OS on the memory card with Raspberry Pi Imager on any
-    computer, then add Skywave's software (its one-line installer is still being built), and have your ZIP code ready. Nothing in this box plugs into the wall except the power supply.
+    Before build day, put Raspberry Pi OS and Skywave's software on the memory card: Raspberry Pi Imager on your
+    computer writes the card, then you start the Pi once and run Skywave's installer from your computer. It needs your
+    Wi-Fi's name and password, and the Pi on the internet once. Have your ZIP code ready for build day. Nothing in this
+    box plugs into the wall except the power supply.
   steps:
   - id: m01-s01
     title: Check the box

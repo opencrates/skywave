@@ -230,7 +230,7 @@ def test_a_whole_bundle_builds_and_every_file_is_listed(tmp_path, monkeypatch):
 
 
 def test_start_here_names_the_commands_the_installer_really_has():
-    text = mb.START_HERE
+    text = mb.start_here()
     assert "install.sh" in text and "skywave-doctor" in text and "/boot/firmware/skywave-bundle" in text
     installer = (ROOT / "deploy" / "install.sh").read_text()
     assert "skywave-doctor" in installer and 'BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"' in installer

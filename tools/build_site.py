@@ -47,6 +47,11 @@ def load():
     return parts, features, missions
 
 
+def load_software() -> dict:
+    """kit/software.yaml: the grown-up's one-time software setup before Box 1 (guide/software.html, START-HERE.txt)."""
+    return yaml.safe_load((KIT / "software.yaml").read_text())
+
+
 def escaped(v):
     """Every string in kit data, HTML-escaped: shown through innerHTML it reads exactly as written."""
     if isinstance(v, str):
@@ -120,8 +125,10 @@ def issue_link(step_id: str, title: str, version: str, worked: bool) -> str:
     return f"https://github.com/{REPO}/issues/new?{urlencode(q)}"
 
 
-def guide_index(missions, version) -> str:
+def guide_index(missions, version, software: dict | None = None) -> str:
     rows = []
+    first = (f'<p class="oc-card"><b>Before Box {software["before_mission"]}:</b> <a href="software.html">{e(software["title"])}</a>. '
+             f'Once, on your own computer.</p>' if software else "")
     for m in missions:
         g = m.get("guide", {})
         st = g.get("status", "not-written")
@@ -130,7 +137,7 @@ def guide_index(missions, version) -> str:
         rows.append(f"<li><span>{name}<br><span class='meta'>Grown-up prep {e(prep_time(m))}</span></span>{badge}</li>")
     body = f"""<div class="top"><div><span class="oc-eyebrow">Skywave build guide · kit {e(version)}</span><h1>Build it with your kid</h1></div></div>
 <p class="oc-lede">Every step, every part and where to buy it. Each family orders its own parts. This guide is being tested by a few families now: if a step works or trips you up, the buttons under it tell us, and that's how a step earns its Family-tested badge.</p>
-<ul class="missions">{''.join(rows)}</ul>
+{first}<ul class="missions">{''.join(rows)}</ul>
 <p class="meta">Built from the kit's source files, so the parts lists here always match the guide steps and the Command Center software.</p>"""
     return page("Skywave build guide", body)
 
@@ -146,7 +153,7 @@ def part_row(r: dict) -> str:
             f"<td>{e(r['job'])}</td><td class='num'>{price}</td><td>{buy}</td></tr>")
 
 
-def mission_page(m, parts, features, version) -> str:
+def mission_page(m, parts, features, version, software: dict | None = None) -> str:
     n = m["mission"]
     rows = [r for pm in parts["missions"] if pm["mission"] == n for r in pm["rows"] if "id" in r and r.get("kind") != "shipping"]
     by_id = {r["id"]: r for r in rows}
@@ -173,15 +180,54 @@ def mission_page(m, parts, features, version) -> str:
 <p class="feedback"><a href="{e(issue_link(st['id'], st['title'], version, True))}">This step worked</a> · <a href="{e(issue_link(st['id'], st['title'], version, False))}">I got stuck</a></p>
 </div></div>""")
     mins = sum(s["minutes"] for s in g["steps"])
+    sw_link = (f' <a href="software.html">{e(software["title"])}: step by step</a>.'
+               if software and software.get("before_mission") == n else "")
     body = f"""<div class="top"><div><span class="oc-eyebrow">Mission {n} · {e(m['freq'])} · kit {e(version)}</span><h1>{e(m['name'])}</h1></div>
 <span class="oc-tag {'oc-tag--ok' if g['status'] == 'ready' else 'oc-tag--warn'}">{'Family-tested' if g['status'] == 'ready' else 'Draft: help us test it'}</span></div>
 <p class="oc-lede">{e(m['page']['pitch'])}</p>
 <p class="noprint"><a href="m{n:02d}-book.html">Print the kid's mission book</a> (build steps, levels and field notes, folded into a booklet) · <button class="oc-btn oc-btn--sm oc-btn--secondary" type="button" onclick="print()">Print this guide</button></p>
 <h2>What to buy</h2><div class="oc-card"><div class="scroll"><table><thead><tr><th>Part</th><th>What it does</th><th>Price</th><th></th></tr></thead><tbody>{trs}</tbody></table></div>
 <p class="meta">About ${total:,.0f} in parts before shipping. Prices are US retail at quantity 1, checked at the store; shipping depends on your address.</p></div>
-<h2>Before build day</h2><div class="oc-card"><p class="prep">Grown-up prep: {e(prep_time(m))}. {e(m['prep']['what'])}</p>{e(g.get('grown_up_prep', ''))}</div>
+<h2>Before build day</h2><div class="oc-card"><p class="prep">Grown-up prep: {e(prep_time(m))}. {e(m['prep']['what'])}</p>{e(g.get('grown_up_prep', ''))}{sw_link}</div>
 <h2>Build it · about {mins} minutes</h2>{''.join(steps)}{levels_section(m) if m.get("levels") else ""}"""
     return page(f"Mission {n}: {m['name']} · Skywave guide", body, css=LEVEL_CSS)
+
+
+SOFTWARE_CSS = """
+.step>div{min-width:0}.step a{overflow-wrap:anywhere}
+.cmd{font:var(--oc-text-base-sm) var(--oc-font-mono);background:var(--oc-sunken);border-radius:10px;padding:10px var(--oc-space-3);margin:10px 0;overflow-x:auto;white-space:pre}
+.need{padding-left:var(--oc-space-5);margin:0}.need li{margin:var(--oc-space-1) 0}
+.trouble h3{margin:0}.trouble p{margin:var(--oc-space-1) 0 0}
+"""
+
+
+def software_page(sw: dict, version: str) -> str:
+    """guide/software.html: Raspberry Pi OS and Skywave's software on the memory card, from kit/software.yaml."""
+    steps = []
+    for i, st in enumerate(sw["steps"], 1):
+        cmds = "".join(f'<pre class="cmd">{e(c)}</pre>' for c in st.get("commands", []))
+        link = f'<p><a href="{e(st["link"])}">{e(st["link"].removeprefix("https://"))}</a></p>' if st.get("link") else ""
+        badge = f'<div class="badges"><span class="oc-tag oc-tag--warn">To verify: {e(st["verify"])}</span></div>' if st.get("verify") else ""
+        steps.append(f"""<div class="oc-card step" id="{e(st['id'])}"><div class="num-circle">{i}</div><div>
+<h3>{e(st['title'])}</h3><div class="meta">Grown-up · step {e(st['id'])}</div>
+<p>{e(st['text'])}</p>{cmds}{link}
+<div class="check"><b>Check it works:</b> {e(st['check'])}</div>{badge}
+<p class="feedback"><a href="{e(issue_link(st['id'], st['title'], version, True))}">This step worked</a> · <a href="{e(issue_link(st['id'], st['title'], version, False))}">I got stuck</a></p>
+</div></div>""")
+    need = "".join(f"<li>{e(x)}</li>" for x in sw["you_need"])
+    troubles = "".join(f'<div class="oc-card trouble"><h3>{e(t["problem"])}</h3><p>{e(t["fix"])}</p></div>' for t in sw["troubles"])
+    n = sw["before_mission"]
+    ok = sw["status"] == "ready"
+    body = f"""<div class="top"><div><span class="oc-eyebrow">Before Box {n} · kit {e(version)}</span><h1>{e(sw['title'])}</h1></div>
+<span class="oc-tag {'oc-tag--ok' if ok else 'oc-tag--warn'}">{'Family-tested' if ok else 'Draft: help us test it'}</span></div>
+<p class="oc-lede">{e(sw['lede'])}</p>
+<p class="noprint"><button class="oc-btn oc-btn--sm oc-btn--secondary" type="button" onclick="print()">Print these steps</button> · <a href="m{n:02d}.html">Box {n}'s build guide</a></p>
+<h2>What you need</h2><div class="oc-card"><ul class="need">{need}</ul></div>
+<h2>Steps</h2>{''.join(steps)}
+<h2>On build day</h2><div class="oc-card"><p>{e(sw['build_day'])}</p></div>
+<h2>If something goes wrong</h2>{troubles}
+<p class="meta">{e(sw['coming'])}</p>"""
+    return page(f"{sw['title']} · Skywave guide", body, css=SOFTWARE_CSS)
 
 
 EVIDENCE = {"device": "Command Center checks it", "checked": "Checked against the real sky",
@@ -617,13 +663,15 @@ def build(out: Path) -> None:
             raise SystemExit(f"{out} has files this script didn't make ({', '.join(unexpected)}); not wiping it")
     # make every page first: a broken kit raises here and leaves the old site alone
     parts, features, missions = load()
+    software = load_software()
     version = kit_version()
     books = {m["mission"] for m in missions if m.get("guide", {}).get("steps") and m.get("levels")}
     pages = {"index.html": kid_page(missions, parts), "crate.html": crate_page(parts, features, missions, books=books),
-             "guide/index.html": guide_index(missions, version), ".nojekyll": ""}
+             "guide/index.html": guide_index(missions, version, software), "guide/software.html": software_page(software, version),
+             ".nojekyll": ""}
     for m in missions:
         if m.get("guide", {}).get("steps"):
-            pages[f"guide/m{m['mission']:02d}.html"] = mission_page(m, parts, features, version)
+            pages[f"guide/m{m['mission']:02d}.html"] = mission_page(m, parts, features, version, software)
             if m.get("levels"):
                 pages[f"guide/m{m['mission']:02d}-book.html"] = book_page(m, parts, missions)
     pages = {rel: with_theme(text, rel) if rel.endswith(".html") else text for rel, text in pages.items()}

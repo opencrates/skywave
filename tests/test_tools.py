@@ -853,7 +853,7 @@ def test_the_kid_page_and_crate_guide_agree_on_costs(site):
         assert f"<!--{k}-->" not in crate
 
 
-@pytest.mark.parametrize("page", ["index.html", "crate.html"])
+@pytest.mark.parametrize("page", ["index.html", "crate.html", "guide/software.html"])
 def test_nothing_on_the_shared_pages_is_selling_or_says_where_we_live(site, page):
     html = (site / page).read_text()
     for words in ("I want this one", "Best value", "/month", "Mission pass", "suggested price", "Skip or cancel", "installments",
@@ -867,7 +867,7 @@ def whole_word(w: str) -> str:
     return (r"(?<!\w)" if w[:1].isalnum() else "") + re.escape(w) + (r"(?!\w)" if w[-1:].isalnum() else "")
 
 
-@pytest.mark.parametrize("page", ["index.html", "crate.html"])
+@pytest.mark.parametrize("page", ["index.html", "crate.html", "guide/software.html"])
 def test_make_only_ever_means_making_the_crate(site, page):
     """Open Crates' words: a grown-up makes the crate (orders, prints, packs), a kid builds what's in it, and someone
     designs a crate. 'Make' never means anything else on the pages families read."""

@@ -1,0 +1,133 @@
+# The grown-up's one-time software job before Box 1: Raspberry Pi OS and Skywave's software on the memory card.
+# One source for guide/software.html, the bundle's START-HERE.txt (tools/make_bundle.py), and the links to it from the
+# crate guide, the Mission 1 guide and the kid page. Facts here are checked against Raspberry Pi's own pages; anything
+# not yet seen on a real Pi goes in a step's `verify:` (shown on the page), never stated as fact.
+status: draft                   # draft until a family that didn't write it has followed this page alone
+before_mission: 1               # the guide for this mission links here from "Before build day"
+title: Put the software on the memory card
+lede: >-
+  Do this once, before Box 1's build day. The computer, its card and its power supply come out of Box 1 for it, then
+  go back in, so your kid can slide the card in on build day. You type a few short lines on your own computer;
+  everything else is clicking and waiting. Nobody has timed it yet; most of it is waiting for downloads.
+you_need:
+- The Raspberry Pi 5, its memory card and its power supply, from Box 1
+- A Mac or Windows computer with a memory-card slot or a USB card reader, on your home Wi-Fi (a full-size SD slot
+  needs a microSD-to-SD adapter)
+- Your Wi-Fi's name and password
+- The internet on the Pi once, while it installs (it downloads the Chromium browser)
+steps:
+- id: sw-s01
+  title: Download Skywave's software
+  text: >-
+    First, so you know you have it before the card is erased: download the skywave-bundle zip from the newest
+    release on Skywave's GitHub page and unzip it. You get a folder named skywave-bundle.
+  link: https://github.com/opencrates/skywave/releases/latest
+  check: The skywave-bundle folder has install.sh and START-HERE.txt directly inside it.
+  verify: The first release with this download isn't posted yet.
+- id: sw-s02
+  title: Get Raspberry Pi Imager
+  text: >-
+    Download Raspberry Pi Imager from raspberrypi.com/software and install it. It's Raspberry Pi's own free tool for
+    writing a memory card.
+  link: https://www.raspberrypi.com/software/
+  check: Imager opens and asks which device you have.
+- id: sw-s03
+  title: Choose the computer, the system and the card
+  text: >-
+    Put the memory card in your computer. In Imager choose Raspberry Pi 5, then Raspberry Pi OS (64-bit): the one
+    with the desktop, not Lite. Then choose the memory card. Its size should match the card's label; if another
+    drive of the same size is listed, take it out first so you can't pick the wrong one.
+  check: Imager shows Raspberry Pi 5, Raspberry Pi OS (64-bit) and your memory card.
+- id: sw-s04
+  title: Fill in the settings
+  text: >-
+    Imager asks for settings before it writes. Hostname skywave (that's how you'll find it later). Localisation:
+    your capital city (it sets the Wi-Fi country), your time zone and your keyboard. A user name and a password for
+    the Pi: keep them with your Wi-Fi password, you'll need them today. Your Wi-Fi's name and password. Remote
+    access: turn on SSH and sign in with your password. If it offers Raspberry Pi Connect, leave it off: Skywave
+    doesn't use it. Then write the card. Imager says it will erase the card; that's expected.
+  check: Imager says the card is written and checked. If it didn't eject the card, eject it.
+  verify: The exact button and switch names on each settings page are still to be photographed on Imager 2.0.12.
+- id: sw-s05
+  title: Copy Skywave onto the card
+  text: >-
+    Take the card out and put it back in. If Windows offers to format a drive, choose Cancel: that's the part of
+    the card Windows can't read, and formatting it would erase the system. Open the drive named bootfs and copy the
+    whole skywave-bundle folder onto it, as one folder. Check it, then eject the card.
+  check: On bootfs, the skywave-bundle folder has install.sh directly inside it.
+- id: sw-s06
+  title: Start the computer once
+  text: >-
+    Slide the card into the slot under the Raspberry Pi 5, and plug in Box 1's power supply. No screen is needed.
+    The first start sets up the user and the Wi-Fi from your settings, so give it about five minutes.
+  check: The green light on the computer's board lights up. Wait the full five minutes before the next step.
+  verify: How long the first start takes, and whether it restarts once on its own, is still to be timed on a real Pi.
+- id: sw-s07
+  title: Run the installer
+  text: >-
+    On your computer, open Terminal (Mac) or PowerShell (Windows). Type the first line, putting the Pi's user name
+    from step 4 where it says <your user name>, without the < and > signs, and press Enter.
+    The first time, it asks whether to trust the computer: type yes. Then type the Pi's password; nothing shows
+    while you type, that's normal. When you see a line ending in $, type the second line, and the password again
+    when it asks. The installer checks the files, downloads the browser, sets everything up and restarts the Pi by
+    itself.
+  commands:
+  - ssh <your user name>@skywave.local
+  - sudo bash /boot/firmware/skywave-bundle/install.sh
+  check: The last lines say Done and Restarting in 10 seconds, then the connection closes.
+- id: sw-s08
+  title: Switch it off and pack the card
+  text: >-
+    Wait a few minutes for it to start again, then connect with the first line and the Pi's password. When you see
+    a line ending in $, type the second line, and the password if it asks. The connection closes as the Pi shuts
+    down. Unplug the power only when the light has been red for a few seconds. Take the card out and pack it in the
+    box with the computer: on build day your kid slides it in.
+  commands:
+  - ssh <your user name>@skywave.local
+  - sudo poweroff
+  check: The light was red before you unplugged, and the card and the computer are back in the box.
+  verify: How long the restart after installing takes is still to be timed on a real Pi.
+build_day: >-
+  After build step 7 the screen opens Command Center by itself. On its setup screen a grown-up types the ZIP code,
+  checks the time zone, picks the outside times, and chooses a four-digit grown-up PIN. To check every part, connect
+  from your computer as in step 7 and type skywave-doctor: each line should say ok, and a line that says WARN or
+  FAIL usually says what to do next. A USB speaker should be picked up when the Pi starts (still to be confirmed on a
+  real Pi). A Bluetooth speaker is paired once: switch it on in pairing mode, type skywave-speaker pair to list what
+  the Pi can hear, then skywave-speaker pair --name and a word from your speaker's name. When it says connected, type
+  skywave-doctor --beep to hear it.
+troubles:
+- problem: skywave.local isn't found
+  fix: >-
+    Give it two more minutes, and check your computer is on the same Wi-Fi. Still nothing? Your Wi-Fi router's list
+    of devices shows skywave and its address: type ssh <your user name>@<that address> instead. If skywave isn't on
+    that list, the Wi-Fi name or password in Imager was probably mistyped: write the card again from step 3, and
+    copy Skywave onto it again (step 5), because writing erases it.
+- problem: Windows says ssh isn't recognized
+  fix: Add OpenSSH Client in Windows Settings, under Optional features, then open PowerShell again.
+- problem: Your computer warns that the remote host identification has changed
+  fix: >-
+    That happens after the card is written again: it's a new system with a new identity. Type
+    ssh-keygen -R skywave.local, then connect again.
+- problem: The installer line says No such file or directory
+  fix: >-
+    The folder on bootfs must be named exactly skywave-bundle, with install.sh directly inside it. Unzipping twice
+    can give skywave-bundle (1), or a skywave-bundle folder inside another one. Switch the Pi off as in step 8, fix
+    the folder on bootfs from your computer, and start again at step 6.
+- problem: The installer says a file is damaged or missing
+  fix: >-
+    Switch the Pi off as in step 8 and put the card back in your computer. Delete the skywave-bundle folder from
+    bootfs, copy a fresh one from the zip, and start again at step 6.
+- problem: The installer stops while downloading, or says Chromium isn't installed
+  fix: >-
+    The Pi couldn't reach the internet. Check the Wi-Fi, then type the installer's line from step 7 again; running
+    it again is always safe.
+- problem: The picture is upside down
+  fix: Tap Turn screen around, on the setup screen or the grown-up screen.
+- problem: Something else
+  fix: >-
+    If the installer stopped, copy the last lines it printed. If it finished, connect as in step 7 and type
+    skywave-doctor --report, which tries to leave out your network addresses and user name. Read it before you
+    share it, and remove anything personal, such as a speaker named after someone. Then open a new issue on
+    Skywave's GitHub page and paste it in.
+coming: >-
+  We're working on a ready-to-write Skywave card, so this becomes one choice in Imager and no typing.

@@ -149,7 +149,8 @@ guide:
     text: >-
       Once you've seen the sky calendar, an Alarm button appears on the home screen. Pick any wake-up time, for
       school days, weekends or both, and a wake-up sound. Ten minutes before it, the screen glows from night to
-      morning colors and the sound gets louder. Try it with a time two minutes from now.
+      morning colors and a soft sound gets louder. At your time it rings, louder every 30 seconds, until you tap
+      Silence. Try it with a time two minutes from now.
     check: The screen starts glowing 10 minutes early, the alarm rings at the time you set, and Silence stops it.
     bench: [test_alarm_any_time_with_glow]
   - id: m01-s10

@@ -333,10 +333,26 @@ test.describe("bedside alarm", () => {
     expect(playing[0].loop).toBe(true);
     expect(playing[0].first).toBeLessThan(.05);
     expect(playing[0].ramps).toEqual([...playing[0].ramps].sort((a, b) => a - b));       // only ever louder
-    expect(playing[0].ramps.at(-1)).toBeGreaterThan(.6);
+    expect(playing[0].ramps.at(-1)).toBe(.5);                                            // 40 s of ringing: second step
     for (let i = 0; i < 5; i++) await page.clock.runFor(5000);
     expect(await page.evaluate(() => SOURCES[0].stopped)).toBe(true);
     expect(await page.evaluate(() => NOTES.length), "no made notes over the recording").toBe(0);
+  });
+
+  test("ringing starts at a quarter and goes up a quarter every 30 seconds, to full, and keeps repeating", async ({ page }) => {
+    await recordingSpeaker(page);
+    await page.clock.install();
+    await alarmSequence(page, Array(40).fill({ mode: "ring", progress: 1, id: 1, sound: "reveille" }));
+    await page.goto("/");
+    await expect.poll(() => page.evaluate(() => SOURCES.length)).toBe(1);
+    const level = () => page.evaluate(() => SOURCES.at(-1).g.gain.value);
+    const playing = () => page.evaluate(() => [SOURCES.at(-1).loop, !!SOURCES.at(-1).stopped]);
+    expect(await level()).toBe(.25);
+    for (const [seconds, want] of [[20, .25], [20, .5], [30, .75], [30, 1], [60, 1]]) {      // at 20, 40, 70, 100 and 160 s
+      for (let t = 0; t < seconds; t += 5) await page.clock.runFor(5000);
+      expect(await level(), `after ${seconds} more seconds`).toBe(want);
+      expect(await playing()).toEqual([true, false]);
+    }
   });
 
   test("a recording that can't load falls back to made notes: an alarm is never silent", async ({ page }) => {
@@ -396,9 +412,9 @@ test.describe("bedside alarm", () => {
         createOscillator() { return new Osc(); } createGain() { return { gain: new Param(), connect: n => n }; } resume() {} };
     });
     await page.clock.install();
-    await alarmSequence(page, Array(14).fill({ mode: "ring", progress: 1, id: 1 }).concat(Array(3).fill({ mode: "ring", progress: 1, id: 2 })));
+    await alarmSequence(page, Array(20).fill({ mode: "ring", progress: 1, id: 1 }).concat(Array(3).fill({ mode: "ring", progress: 1, id: 2 })));
     await page.goto("/");
-    for (let i = 0; i < 17; i++) await page.clock.runFor(5000);
+    for (let i = 0; i < 23; i++) await page.clock.runFor(5000);
     const vols = [];                                   // one volume per sound: notes within 50 ms of each other
     let last = -1e9;
     for (const n of await page.evaluate(() => NOTES)) { if (n.at - last > 50) vols.push(n.vol); else vols[vols.length - 1] = Math.max(vols.at(-1), n.vol); last = n.at; }

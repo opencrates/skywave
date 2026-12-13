@@ -682,8 +682,8 @@ function stopSong(s) { if (!s) return; s.stopped = true; try { s.src && s.src.st
    two minutes instead of playing for ever. */
 let SONG_WATCH = 0;
 function endAlarmSong() { clearTimeout(SONG_WATCH); stopSong(SONG); SONG = null; }
-const loudness = vol => Math.min(1, Math.max(.002, vol * 2.4));         // recordings are quieter than bare tones
-/* Keep the alarm's recording going at this volume. False means it can't play: use made notes instead. */
+const songGain = level => Math.min(1, Math.max(.002, level));
+/* Keep the alarm's recording going at this level (a share of full, 1). False means it can't play: use made notes instead. */
 function alarmSong(name, vol) {
   try {
     freshAudio();
@@ -693,10 +693,10 @@ function alarmSong(name, vol) {
     if (same && SONG.failed) return false;
     if (!same || SONG.ctx !== audio) {
       const from = same ? SONG.from + (Date.now() - SONG.born) / 1000 : 0;       // carry on where it was
-      stopSong(SONG); SONG = startSong(name, loudness(vol), from);
+      stopSong(SONG); SONG = startSong(name, songGain(vol), from);
     } else {
-      SONG.vol = loudness(vol);
-      if (SONG.gain) SONG.gain.gain.linearRampToValueAtTime(SONG.vol, audio.currentTime + 4);
+      SONG.vol = songGain(vol);
+      if (SONG.gain) SONG.gain.gain.linearRampToValueAtTime(SONG.vol, audio.currentTime + 2);
       else if (Date.now() - SONG.born > 8000) return false;                      // still not loaded: don't wait in silence
     }
     lastSound = Date.now();
@@ -724,7 +724,7 @@ function previewSound(name) {
     if (audio.state === "suspended") audio.resume();
     PREVIEWING = name; PREVIEW_STARTED = SONGS[name] ? 0 : Date.now();          // a recording: from when it is heard
     if (SONGS[name]) {
-      PREVIEW = startSong(name, loudness(.25), PAUSED_AT[name] || 0, false);
+      PREVIEW = startSong(name, .6, PAUSED_AT[name] || 0, false);
       const mine = PREVIEW;
       songData(name).then(d => { if (PREVIEW !== mine) return; PREVIEW_STARTED = Date.now(); PREVIEW_TIMER = setTimeout(() => stopPreview(true), Math.max(0, d.duration - mine.from % d.duration) * 1000); })
         .catch(() => { if (PREVIEW === mine) stopPreview(true); });
@@ -775,10 +775,12 @@ function playSound(name, vol, preview = false, from = 0) {   // a preview isn't 
   } catch (e) {}
   if (!preview) { soundEnds = Date.now() + soundLength(name) * 1000; lastSound = Date.now(); }
 }
-/* How the sound comes in: through the glow it starts barely there, once every 40 seconds, and comes louder and
-   more often as the light grows; then it rings, and gets louder still over the first minute until silenced. */
-const glowSound = p => ({ vol: .01 + .17 * p * p, every: 40000 - 30000 * p });
-const ringSound = secs => .2 + .25 * Math.min(1, secs / 60);
+/* How the sound comes in, as a level from 0 to full (1). Through the glow it starts barely there, once every 40
+   seconds, and comes louder and more often as the light grows, staying under the ringing's first step. Ringing
+   starts at a quarter and goes up a quarter every 30 seconds until it is full; it repeats until silenced. */
+const glowSound = p => ({ level: .02 + .18 * p * p, every: 40000 - 30000 * p });
+const ringSound = secs => Math.min(1, .25 * (1 + Math.floor(secs / 30)));
+const TONE_FULL = .45;                     // a made note's gain at full (bare tones are louder than recordings)
 let AWAKE = null;                          // "glow" or "ring" while the bedside screen is showing an alarm
 function resetBedside() {
   $("ringText").textContent = "Rise and shine!";
@@ -817,12 +819,12 @@ function alarmShow(a) {
   if (mode === "glow") { $("ring").hidden = true; $("bedClock").hidden = false; $("bedSub").hidden = false; }
   if (SONG && SONG.name !== a.sound) endAlarmSong();        // the next alarm took over: its sound alone
   const quietNow = Date.now() > soundEnds;                  // never start the sound over itself
-  if (mode === "glow") { const g = glowSound(a.progress); if (!(SONGS[a.sound] && alarmSong(a.sound, g.vol)) && quietNow && Date.now() - lastSound > g.every) playSound(a.sound, g.vol); }
+  if (mode === "glow") { const g = glowSound(a.progress); if (!(SONGS[a.sound] && alarmSong(a.sound, g.level)) && quietNow && Date.now() - lastSound > g.every) playSound(a.sound, g.level * TONE_FULL); }
   if (mode === "ring") {
     if (ringing !== `${a.id}:${a.date}`) { ringing = `${a.id}:${a.date}`; ringSince = Date.now(); }   // a new alarm starts soft
     $("ring").hidden = false; $("bedClock").hidden = true; $("bedSub").hidden = true;
-    const vol = ringSound((Date.now() - ringSince) / 1000);
-    if (!(SONGS[a.sound] && alarmSong(a.sound, vol)) && quietNow) playSound(a.sound, vol);
+    const level = ringSound((Date.now() - ringSince) / 1000);
+    if (!(SONGS[a.sound] && alarmSong(a.sound, level)) && quietNow) playSound(a.sound, level * TONE_FULL);
   }
 }
 $("silence").addEventListener("click", async e => {

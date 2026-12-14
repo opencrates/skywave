@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:          # run the tests on a branch by hand; only main ever publishes
 
 permissions:
   contents: read

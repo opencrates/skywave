@@ -118,7 +118,13 @@ kiosk_up() { for _ in $(seq 1 60); do has "browser is running and can ring the a
 kiosk_up || fail "the kiosk did not start from the autostart file"
 x test -e /tmp/system-autostart-ran || fail "the desktop's own autostart did not run beside ours"
 ok "labwc -m ran the system autostart and ours; the doctor sees Chromium running with the alarm-sound flag"
-has "code=75" docker exec -u pi "$NAME" sh -c 'skywave-kiosk; echo code=$?' || fail "a second kiosk was not turned away"
+SECOND="$(docker exec -u pi "$NAME" sh -c 'timeout 60 skywave-kiosk; echo code=$?' 2>&1 || true)"
+case "$SECOND" in *code=75*) ;; *)
+  printf '%s\n' "$SECOND" | tail -15
+  x sh -c 'ps -eo pid,ppid,user,etimes,args | grep -E "[k]iosk|[s]kywave-session|[c]hromium" | cut -c1-200 | head -12; echo; tail -25 /home/pi/.skywave/session.log | cut -c1-200
+           echo; B=$(pgrep -f "^/usr/lib/chromium/chromium .*--kiosk" | head -1); ls -l /proc/$B/fd 2>&1 | grep -c kiosk.lock'
+  fail "a second kiosk was not turned away" ;;
+esac
 ok "a second kiosk is turned away while one runs"
 x sh -c 'pkill -9 -f "[c]hromium/chromium"'
 sleep 2

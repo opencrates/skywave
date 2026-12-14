@@ -183,6 +183,7 @@ for pair in "de421.bsp:$DATA_DIR/skyfield/de421.bsp" "zcta.txt:$DATA_DIR/zcta.tx
   if [ -f "$src" ]; then
     # shellcheck disable=SC2002
     if ! cat "$src" | as_login cmp -s - "$dst"; then
+      # shellcheck disable=SC2002,SC2016
       cat "$src" | as_login sh -c 'umask 077; cat > "$1.new" && mv "$1.new" "$1"' _ "$dst" || note "could not copy ${pair%%:*}; Command Center will fetch it"
     fi
   else

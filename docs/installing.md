@@ -144,6 +144,11 @@ sudo skywave-update --force  # look now even near an alarm, or after three failu
 `/etc/skywave/channel` is `stable` (what families get) or `test` (pre-releases too): `sudo bash install.sh --channel test`
 sets it for a bench Pi. Switch updates off with `sudo systemctl disable --now skywave-update.timer skywave-update.path`.
 
+**Restarts and noise.** An update never reboots the Pi: it restarts Command Center only, so a connected speaker stays
+connected. The installer reboots only when a grown-up runs it by hand (without `--no-reboot`). Raspberry Pi OS, as
+installed, looks for system updates but does not install them by itself. A reboot or power cut does reconnect a
+Bluetooth speaker, which may sound its own tone, so do planned restarts when the room is empty.
+
 ## Publishing a release
 
 ```bash

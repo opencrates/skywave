@@ -4,7 +4,8 @@ Ten minutes before (glow_minutes), the screen starts a sunrise glow and the chos
 louder as the glow brightens: chimes, a beeper or Morse code (made on the screen, now and then and then more often),
 or a recording that plays on a loop (birdsong, a bugle call, a piano piece, an orchestra or a march:
 ui/sounds/CREDITS.md).
-At the set time the sound starts at a quarter of full and goes up a quarter every 30 seconds (ui/app.js ringSound).
+At the set time the sound starts at a fifth of full and goes up a tenth every 30 seconds (ui/app.js ringSound), full
+after four minutes.
 It repeats until it is silenced, or for 30 minutes (ring_minutes) if nobody is
 there to silence it. It does not follow the real sunrise.
 

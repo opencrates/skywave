@@ -777,9 +777,10 @@ function playSound(name, vol, preview = false, from = 0) {   // a preview isn't 
 }
 /* How the sound comes in, as a level from 0 to full (1). Through the glow it starts barely there, once every 40
    seconds, and comes louder and more often as the light grows, staying under the ringing's first step. Ringing
-   starts at a quarter and goes up a quarter every 30 seconds until it is full; it repeats until silenced. */
-const glowSound = p => ({ level: .02 + .18 * p * p, every: 40000 - 30000 * p });
-const ringSound = secs => Math.min(1, .25 * (1 + Math.floor(secs / 30)));
+   starts at a fifth and goes up a tenth every 30 seconds, so it can wake gently and is full after four minutes;
+   it repeats until silenced. */
+const glowSound = p => ({ level: .02 + .16 * p * p, every: 40000 - 30000 * p });
+const ringSound = secs => Math.min(10, 2 + Math.floor(secs / 30)) / 10;
 const TONE_FULL = .45;                     // a made note's gain at full (bare tones are louder than recordings)
 let AWAKE = null;                          // "glow" or "ring" while the bedside screen is showing an alarm
 function resetBedside() {

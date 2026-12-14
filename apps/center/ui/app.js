@@ -1150,6 +1150,16 @@ $("turnBtn").addEventListener("click", turnScreen);
 $("guTurn").addEventListener("click", turnScreen);
 
 /* ---- start ---- */
+/* An update restarts the server with new screen files. Load them, but only from the home screen and never during an
+   alarm, so nothing a kid or grown-up is doing is cut off. */
+let RELEASE = null;
+async function checkRelease() {
+  try {
+    const r = (await api("/api/status")).release;
+    if (RELEASE && r && r !== RELEASE && !AWAKE && !$("home").hidden) location.reload();
+    RELEASE = RELEASE || r;
+  } catch (e) {}                                     // restarting: look again in a minute
+}
 function onAlarmSaved() {}
 function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
 (async () => {
@@ -1157,6 +1167,7 @@ function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
   try {
     const s = await api("/api/status");
     if (s.demo) FROZEN = new Date(s.now).getTime(); else NOW_OFFSET = new Date(s.now) - Date.now();
+    RELEASE = s.release;
     tz.zone = s.timezone; configured = s.configured;
     setFlip(s.flip_screen);
     if (Array.isArray(s.names) && s.names.length === 12) MISSIONS = s.names;
@@ -1164,7 +1175,7 @@ function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
   } catch (e) {}
   drawTiles(1); tick(); setInterval(tick, 10000);
   refreshAll(); setInterval(loadSky, 15 * 60000); setInterval(loadGear, 30 * 60000); 
-  setInterval(loadProgress, 60000);
+  setInterval(loadProgress, 60000); setInterval(checkRelease, 60000);
   if (!configured) return openSetup();                 // first start: a grown-up sets it up before anything else
   if (!REVEAL.awake) return openCode(true);
   const want = location.hash.slice(1);

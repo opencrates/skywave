@@ -1,0 +1,10 @@
+# "skywave-update --request" creates this file, and the update service looks right away. No password is needed because
+# all it can do is what the timer does: install a newer release signed with Skywave's release key.
+[Unit]
+Description=Look for a Skywave update when asked
+
+[Path]
+PathExists=@DATA@/update-now
+
+[Install]
+WantedBy=multi-user.target

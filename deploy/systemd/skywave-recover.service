@@ -1,0 +1,11 @@
+# At boot only, and before Command Center: undoes an update that was cut off before it proved it works (deploy/recover.sh).
+[Unit]
+Description=Skywave: go back to the last release that worked, if an update was cut off
+Before=skywave.service skywave-update.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/skywave/recover @ROOT@
+
+[Install]
+WantedBy=multi-user.target

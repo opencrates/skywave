@@ -1,0 +1,15 @@
+# One look for a newer Skywave release (apps/center/skywave_center/update.py). The installer fills in @USER@, @ROOT@
+# and @DATA@. It runs as root because it installs; it installs only releases signed with Skywave's release key.
+[Unit]
+Description=Skywave update check
+After=network-online.target skywave.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# "skywave-update --request" leaves this file; take it away first (as its owner) so the request is answered once
+ExecStartPre=-/usr/sbin/runuser -u @USER@ -- /bin/rm -rf -- @DATA@/update-now
+Environment=PYTHONPATH=@ROOT@/current/apps/center
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/current/venv/bin/python -P -m skywave_center.update
+TimeoutStartSec=1800

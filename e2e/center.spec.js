@@ -28,6 +28,32 @@ async function sky(page, body) {
 }
 
 test.describe("home", () => {
+  test("after an update the screen loads the new release by itself, but only from home", async ({ page }) => {
+    let release = "one 1";
+    await page.route("**/api/status", async route => {
+      try {
+        const real = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...real, release } });
+      } catch (e) {}                                    // the reload cut this request off: that is the point
+    });
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.locator("#home")).toBeVisible();
+    const marked = () => page.evaluate(() => window.OLD_SCREEN === true);
+    await page.evaluate(() => { window.OLD_SCREEN = true; });
+    await page.clock.runFor(61000);
+    expect(await marked(), "same release: no reload").toBe(true);
+    release = "two 2";
+    await page.evaluate(() => show("grownup"));
+    await page.clock.runFor(61000);
+    expect(await marked(), "not from another screen").toBe(true);
+    await page.evaluate(() => show("home"));
+    await page.clock.runFor(61000);
+    await expect.poll(() => marked().catch(() => true)).toBe(false);        // true while it is between pages
+    await expect(page.locator("#home")).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("shows the clock, Sky Command and one unlocked power", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#clock")).toHaveText("COMMAND CENTER · 6:30 PM");

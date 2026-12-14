@@ -1,0 +1,8 @@
+#!/bin/sh
+# Looks for a newer signed release of Skywave and installs it. See skywave_center/update.py.
+HERE=$(dirname "$(readlink -f "$0")")       # the real folder, even when started through a link in /usr/local/bin
+VENV="$HERE/../../../venv/bin/python"       # the installer's Python, with Skyfield and PyYAML
+if [ -x "$VENV" ]; then PYTHON="${SKYWAVE_PYTHON:-$VENV}"; else PYTHON="${SKYWAVE_PYTHON:-python3}"; fi
+export PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}"
+# -P: never import from the folder this was started in (a grown-up runs it with sudo from anywhere)
+exec "$PYTHON" -P -m skywave_center.update "$@"

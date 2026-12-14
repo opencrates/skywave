@@ -3,7 +3,7 @@
 FROM debian:trixie
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      systemd systemd-sysv dbus sudo ca-certificates curl python3 python3-venv python3-pip \
+      systemd systemd-sysv dbus sudo ca-certificates curl openssh-client python3 python3-venv python3-pip \
       iproute2 procps labwc seatd xwayland xz-utils \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/bash -G sudo pi && echo 'pi ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/pi \

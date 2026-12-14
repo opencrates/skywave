@@ -1,0 +1,11 @@
+# The afternoon, well away from a morning alarm; a Pi that was off then looks when it next starts.
+[Unit]
+Description=Look for a Skywave update each afternoon
+
+[Timer]
+OnCalendar=*-*-* 13,16:10
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

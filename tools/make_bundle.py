@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE = ("apps/center", "kit", "deploy/systemd", "LICENSE", "LICENSE-content")
+INCLUDE = ("apps/center", "kit", "deploy/systemd", "deploy/release-signers", "deploy/recover.sh", "LICENSE", "LICENSE-content")
 EXCLUDE_PARTS = {"__pycache__", ".pytest_cache"}
 PI_PLATFORMS = ("manylinux_2_28_aarch64", "manylinux_2_17_aarch64", "manylinux2014_aarch64")
 ZCTA_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"
@@ -94,7 +94,14 @@ def release_time(files: list[str], root: Path = ROOT) -> int:
     return int(max((root / f).stat().st_mtime for f in files))
 
 
-def make_tar(path: Path, files: list[str], ver: str, root: Path = ROOT, mtime: int = 0) -> None:
+def build_number(root: Path = ROOT) -> int:
+    """How many commits are behind this one: what the updater compares, so a later commit is always a newer build."""
+    if git("rev-parse", "--is-shallow-repository", root=root).strip() == "true":
+        raise SystemExit("this is a shallow clone, so the build number would be wrong: git fetch --unshallow")
+    return int(git("rev-list", "--count", "HEAD", root=root).strip())
+
+
+def make_tar(path: Path, files: list[str], ver: str, root: Path = ROOT, mtime: int = 0, build: int = 0) -> None:
     """A gzip tar with fixed owners and one date, so the same files always make the same bytes."""
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
@@ -103,6 +110,7 @@ def make_tar(path: Path, files: list[str], ver: str, root: Path = ROOT, mtime: i
             info.size, info.mode, info.mtime = len(data), mode, mtime
             tar.addfile(info, io.BytesIO(data))
         add("VERSION", (ver + "\n").encode(), 0o644)
+        add("BUILD", f"{build}\n".encode(), 0o644)
         for f in files:
             src = root / f
             add(f, src.read_bytes(), 0o755 if src.stat().st_mode & 0o111 else 0o644)
@@ -221,7 +229,7 @@ def build(out: Path, python_version: str = "3.13", wheels: bool = True, cache: P
     try:
         for sub in ("release", "wheels", "data"):
             (stage / sub).mkdir()
-        make_tar(stage / "release" / f"skywave-{ver}.tar.gz", files, ver, mtime=release_time(files))
+        make_tar(stage / "release" / f"skywave-{ver}.tar.gz", files, ver, mtime=release_time(files), build=build_number())
         shutil.copy2(ROOT / "deploy" / "install.sh", stage / "install.sh")
         (stage / "START-HERE.txt").write_text(start_here())
         get_ephemeris(stage / "data" / "de421.bsp", cache)

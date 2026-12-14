@@ -165,9 +165,76 @@ x bash /b5/install.sh --not-a-pi --no-reboot --user pi >"$LOGS"/b5.log 2>&1 || f
 x grep -q "# newer" /opt/skywave/current/apps/center/skywave_center/clock.py || fail "a changed build with the same name was skipped"
 ok "a changed build under an old name is installed, not skipped"
 
+# ---- updates ----
+is enabled x systemctl is-enabled skywave-update.timer || fail "the update timer is not enabled"
+is active x systemctl is-active skywave-update.path    || fail "nothing is watching for update requests"
+is stable x cat /etc/skywave/channel                   || fail "the channel should start as stable"
+x "${INSTALL[@]}" --channel test >/dev/null 2>&1       || fail "--channel test failed"
+x "${INSTALL[@]}" >/dev/null 2>&1                      || fail "reinstall failed"
+is test x cat /etc/skywave/channel                     || fail "a reinstall forgot the channel"
+x "${INSTALL[@]}" --channel stable >/dev/null 2>&1     || fail "--channel stable failed"
+ok "the updater is set up, and the channel is remembered"
+
+# a request from the login, with no password, gets one look by the root service (which asks the real GitHub)
+x rm -f /var/lib/skywave/update.json
+xu skywave-update --request >/dev/null                  || fail "the request failed"
+for _ in $(seq 1 90); do x test -s /var/lib/skywave/update.json && break; sleep 1; done
+has '"result"' x cat /var/lib/skywave/update.json       || { x journalctl -u skywave-update -n 30 --no-pager; fail "the request was not answered"; }
+x test ! -e /home/pi/.skywave/update-now                || fail "the request file was left behind"
+has 'channel' xu skywave-update --status                || fail "--status says nothing"
+ok "skywave-update --request is answered by the service: $(xu skywave-update --status)"
+
+# a whole update, from a signed release (a stand-in for GitHub, signed with a throwaway key) through the real installer
+docker cp deploy/test/fake_release.py "$NAME":/fake_release.py
+BUILD_NOW="$(x cat /opt/skywave/current/BUILD)"
+# run it the way the service does: started by systemd, as root, from /, with no login's environment
+up() { x systemd-run --wait --pipe --collect --quiet --setenv=PYTHONPATH=/opt/skywave/current/apps/center \
+  /opt/skywave/current/venv/bin/python -P /fake_release.py "$@"; }
+up /skywave-bundle $((BUILD_NOW + 100)) >"$LOGS"/up.log 2>&1 || { tail -30 "$LOGS"/up.log; fail "a signed newer release was not installed"; }
+is $((BUILD_NOW + 100)) x cat /opt/skywave/current/BUILD    || fail "the new build is not the one running"
+healthy                                                     || fail "server does not answer after the update"
+has "$((BUILD_NOW + 100))" x curl -fsS "$STATUS_URL"        || fail "the screen is not told the new build"
+ok "a signed newer release installs itself and serves"
+broken_variant /b6 0.0.6-bad
+if up /b6 $((BUILD_NOW + 101)) >"$LOGS"/up-bad.log 2>&1; then fail "an update that cannot start was accepted"; fi
+grep -q "did not install" "$LOGS"/up-bad.log                || { tail -30 "$LOGS"/up-bad.log; fail "the failed update was not reported"; }
+is $((BUILD_NOW + 100)) x cat /opt/skywave/current/BUILD    || fail "did not go back to the release that worked"
+healthy                                                     || fail "server does not answer after going back"
+ok "an update that cannot start is rolled back"
+
+# a release that says it is up but cannot work out the alarm is no good either
+x sh -c "rm -rf /b7 /b7work && mkdir /b7work && cp -r /skywave-bundle /b7 && tar -xzf /b7/release/skywave-*.tar.gz -C /b7work \
+  && sed -i '/^def alarm_screen/a\    raise RuntimeError(1)' /b7work/apps/center/skywave_center/missions/m01_sky.py && rm /b7/release/*.tar.gz \
+  && tar -czf /b7/release/skywave-0.0.7-bad.tar.gz -C /b7work . && cd /b7 && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS"
+if up /b7 $((BUILD_NOW + 102)) >"$LOGS"/up-alarm.log 2>&1; then fail "an update whose alarm does not work was accepted"; fi
+is $((BUILD_NOW + 100)) x cat /opt/skywave/current/BUILD    || fail "did not go back to the release with a working alarm"
+healthy                                                     || fail "server does not answer after going back"
+ok "an update whose alarm cannot be worked out is rolled back"
+
+# an update cut off before it proved itself (power pulled): at the next boot, back to the release that worked
+x test -x /usr/local/lib/skywave/recover                    || fail "no recovery script outside the releases"
+is enabled x systemctl is-enabled skywave-recover           || fail "recovery is not enabled for boot"
+GOOD="$(current)"
+x sh -c 'mkdir -p /opt/skywave/releases/cut-off && ln -sfn /opt/skywave/releases/cut-off /opt/skywave/current'
+x systemctl start skywave-recover                           || fail "recovery failed"
+[ "$(current)" = "$GOOD" ]                                  || fail "recovery did not go back to the release that worked"
+x rm -rf /opt/skywave/releases/cut-off
+ok "a cut-off update is undone at boot"
+
+# a link planted in the login's data folder never steers the installer (which runs as root) anywhere
+x sh -c 'mkdir -p /srv/not-yours && chmod 755 /srv/not-yours && rm -rf /home/pi/.skywave/skyfield && ln -s /srv/not-yours /home/pi/.skywave/skyfield'
+x "${INSTALL[@]}" >"$LOGS"/link.log 2>&1                     || { tail -20 "$LOGS"/link.log; fail "a link in the data folder stopped the installer"; }
+is root:755 x stat -c %U:%a /srv/not-yours                  || fail "root followed the login's link"
+x test ! -e /srv/not-yours/de421.bsp                        || fail "root wrote through the login's link"
+x sh -c 'rm /home/pi/.skywave/skyfield'
+x "${INSTALL[@]}" >/dev/null 2>&1                            || fail "reinstall failed"
+ok "a link in the data folder gets root to change nothing"
+
 # uninstall leaves the family's data and anything else in the autostart file
 x bash /skywave-bundle/install.sh --not-a-pi --user pi --uninstall >/dev/null 2>&1 || fail "uninstall failed"
 x test ! -e /opt/skywave -a -s /home/pi/.skywave/zcta.txt || fail "uninstall removed the wrong things"
+x test ! -e /etc/systemd/system/skywave-update.timer -a ! -e /etc/skywave -a ! -e /usr/local/bin/skywave-update \
+  || fail "uninstall left the updater behind"
 x grep -qx 'echo mine' /home/pi/.config/labwc/autostart || fail "uninstall removed a line that was not ours"
 x grep -q skywave-session /home/pi/.config/labwc/autostart && fail "uninstall left our line behind"
 ok "uninstall removes the program and our line, and keeps the data and the login's own lines"

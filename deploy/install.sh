@@ -5,6 +5,7 @@
 #   sudo bash install.sh --user kid-pc       install for a different login than the one that ran sudo
 #   sudo bash install.sh --no-reboot         do not restart at the end
 #   sudo bash install.sh --no-kiosk          install the app only; leave the desktop alone
+#   sudo bash install.sh --channel test      also take pre-releases when updating (a bench Pi); --channel stable undoes it
 #   sudo bash install.sh --uninstall         stop and remove Skywave (the family's data in ~/.skywave stays)
 #   --not-a-pi                               for tests on another arm64 Debian trixie computer: skip only the Pi 5 check
 #
@@ -16,14 +17,17 @@
 #      wheels, then switches /opt/skywave/current to it (the old release stays for a rollback);
 #   5. puts the ephemeris and the ZIP table in ~/.skywave, owned by the login;
 #   6. installs and starts the systemd service (Command Center on http://localhost:8080, restarted if it ever stops);
-#   7. makes the desktop log in by itself and start the full-screen kiosk, with no panel left to tap by accident.
+#   7. sets up the updater: each afternoon it installs a newer release signed with Skywave's release key;
+#   8. makes the desktop log in by itself and start the full-screen kiosk, with no panel left to tap by accident.
 set -euo pipefail
 shopt -s nullglob
 
 ROOT="${SKYWAVE_ROOT:-/opt/skywave}"
 BUNDLE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_USER="${SUDO_USER:-}"
-REBOOT=1 KIOSK=1 NOT_A_PI=0 UNINSTALL=0 APT=1
+REBOOT=1 KIOSK=1 NOT_A_PI=0 UNINSTALL=0 APT=1 CHANNEL=""
+ETC="${SKYWAVE_ETC:-/etc/skywave}"
+STATE="${SKYWAVE_STATE:-/var/lib/skywave}"
 
 say()  { printf '\n== %s\n' "$*"; }
 note() { printf '   %s\n' "$*"; }
@@ -38,13 +42,17 @@ while [ $# -gt 0 ]; do
     --no-apt)    APT=0 ;;                    # for tests: do not touch the package system
     --not-a-pi)  NOT_A_PI=1 ;;              # for tests on another arm64 Debian trixie machine: skip only the Pi 5 check
     --uninstall) UNINSTALL=1 ;;
-    -h|--help)   sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --channel)   CHANNEL="${2:?--channel needs stable or test}"; shift
+                 case "$CHANNEL" in stable|test) ;; *) die "--channel is stable or test" ;; esac ;;
+    -h|--help)   sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *)           die "unknown option $1 (try --help)" ;;
   esac
   shift
 done
 
 [ "$(id -u)" -eq 0 ] || die "run it with sudo:  sudo bash $0"
+# root must never pick up anything from whatever folder this was started in (the login's own, usually)
+cd /
 
 # ---- who the kiosk belongs to ----
 if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = root ]; then
@@ -60,12 +68,14 @@ AUTOSTART_LINE="$ROOT/current/apps/center/bin/skywave-session &"
 # ---- uninstall ----
 if [ "$UNINSTALL" -eq 1 ]; then
   say "Removing Skywave (your family's data in $DATA_DIR stays)"
-  systemctl disable --now skywave 2>/dev/null || true
-  rm -f "$UNIT" /usr/local/bin/skywave-doctor /usr/local/bin/skywave-kiosk /usr/local/bin/skywave-speaker
+  systemctl disable --now skywave skywave-update.timer skywave-update.path skywave-recover 2>/dev/null || true
+  rm -f "$UNIT" /usr/local/bin/skywave-doctor /usr/local/bin/skywave-kiosk /usr/local/bin/skywave-speaker /usr/local/bin/skywave-update
+  rm -f /etc/systemd/system/skywave-update.{service,timer,path} /etc/systemd/system/skywave-recover.service
+  rm -rf "$ETC" "$STATE" /usr/local/lib/skywave
   systemctl daemon-reload || true
   AUTOSTART="$HOME_DIR/.config/labwc/autostart"
   if [ -f "$AUTOSTART" ] && [ ! -L "$AUTOSTART" ]; then            # take out our lines only; keep anything else in it
-    KEEP="$(grep -v -x -F -e "$AUTOSTART_NOTE" -e "$AUTOSTART_LINE" "$AUTOSTART" || true)"
+    KEEP="$(runuser -u "$TARGET_USER" -- grep -v -x -F -e "$AUTOSTART_NOTE" -e "$AUTOSTART_LINE" "$AUTOSTART" || true)"
     if [ -n "$KEEP" ]; then printf '%s\n' "$KEEP" | runuser -u "$TARGET_USER" -- tee "$AUTOSTART" >/dev/null
     else rm -f "$AUTOSTART"; fi
   fi
@@ -113,15 +123,15 @@ note "release $VERSION"
 
 # ---- 3. packages ----
 if [ "$APT" -eq 1 ]; then
-  if command -v chromium >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v bluetoothctl >/dev/null 2>&1 && command -v rfkill >/dev/null 2>&1 \
-     && dpkg -s libspa-0.2-bluetooth wireplumber >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' 2>/dev/null; then
+  if command -v chromium >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && command -v bluetoothctl >/dev/null 2>&1 && command -v rfkill >/dev/null 2>&1 \
+     && dpkg -s libspa-0.2-bluetooth wireplumber >/dev/null 2>&1 && python3 -P -c 'import venv, ensurepip' 2>/dev/null; then
     note "Chromium and Python are already here: skipping the package step (so a second run works with no internet)"
   else
     say "Installing Chromium and Python from the Raspberry Pi OS repositories (needs the internet)"
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
     # bluez and libspa-0.2-bluetooth are what lets PipeWire play through a Bluetooth speaker; wireplumber has wpctl
-    apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates curl bluez libspa-0.2-bluetooth wireplumber rfkill
+    apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates curl openssh-client bluez libspa-0.2-bluetooth wireplumber rfkill
   fi
 fi
 command -v chromium >/dev/null 2>&1 || [ "$KIOSK" -eq 0 ] || die "chromium is not installed (is the internet on?)."
@@ -133,7 +143,7 @@ mkdir -p "$ROOT/releases"
 if [ "$(cat "$REL/.complete" 2>/dev/null || true)" != "$BUNDLE_HASH" ]; then   # a cut-off run: start again
   rm -rf "$REL"; mkdir -p "$REL"
   tar -xzf "$RELEASE_TAR" -C "$REL"
-  python3 -m venv "$REL/venv"
+  python3 -P -m venv "$REL/venv"
   WHEELS=("$BUNDLE"/wheels/*.whl)
   if [ "${#WHEELS[@]}" -gt 0 ]; then
     "$REL/venv/bin/pip" install --quiet --no-index --find-links "$BUNDLE/wheels" pyyaml skyfield \
@@ -142,12 +152,15 @@ if [ "$(cat "$REL/.complete" 2>/dev/null || true)" != "$BUNDLE_HASH" ]; then   #
     note "no wheels in the bundle; fetching Python packages from the internet"
     "$REL/venv/bin/pip" install --quiet pyyaml skyfield
   fi
-  "$REL/venv/bin/python" -c "import yaml, skyfield" || die "the Python environment is broken"
+  "$REL/venv/bin/python" -P -c "import yaml, skyfield" || die "the Python environment is broken"
   printf '%s\n' "$BUNDLE_HASH" > "$REL/.complete"
 fi
 PREV=""                                         # the release that works now, if there is one (readlink -f would invent a path)
 if [ -L "$ROOT/current" ]; then PREV="$(readlink -f "$ROOT/current")"; fi
-[ -f "$PREV/.healthy" ] || PREV=""
+if [ ! -f "$PREV/.healthy" ]; then              # an earlier run was cut off: the last release seen working, if any
+  # (find, not a glob: with nullglob a glob that matches nothing leaves a bare command that lists the current folder)
+  PREV="$(find "$ROOT/releases" -mindepth 2 -maxdepth 2 -name .healthy -printf '%T@ %h\n' | sort -rn | sed -n '1s/^[^ ]* //p')"
+fi
 switch_to() { ln -sfn "$1" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"; }
 switch_to "$REL"
 if [ -n "$PREV" ] && [ "$PREV" != "$(readlink -f "$REL")" ]; then note "previous release kept: $PREV"; fi
@@ -161,11 +174,17 @@ systemctl enable --now bluetooth 2>/dev/null || true
 
 # ---- 5. data ----
 say "Putting the sky data in place"
-install -d -m 700 -o "$TARGET_USER" -g "$(id -gn "$TARGET_USER")" "$DATA_DIR" "$DATA_DIR/skyfield"
+# Everything in the login's own folder is done AS that login: a link planted there must never steer root anywhere.
+# The bundle may be in a folder only root can read, so root reads and the login writes.
+as_login() { runuser -u "$TARGET_USER" -- "$@"; }
+as_login install -d -m 700 "$DATA_DIR" "$DATA_DIR/skyfield" || note "could not prepare $DATA_DIR"
 for pair in "de421.bsp:$DATA_DIR/skyfield/de421.bsp" "zcta.txt:$DATA_DIR/zcta.txt"; do
   src="$BUNDLE/data/${pair%%:*}"; dst="${pair#*:}"
   if [ -f "$src" ]; then
-    if ! cmp -s "$src" "$dst"; then install -m 600 -o "$TARGET_USER" -g "$(id -gn "$TARGET_USER")" "$src" "$dst"; fi
+    # shellcheck disable=SC2002
+    if ! cat "$src" | as_login cmp -s - "$dst"; then
+      cat "$src" | as_login sh -c 'umask 077; cat > "$1.new" && mv "$1.new" "$1"' _ "$dst" || note "could not copy ${pair%%:*}; Command Center will fetch it"
+    fi
   else
     note "no ${pair%%:*} in the bundle; Command Center will fetch it when it first needs it"
   fi
@@ -174,31 +193,74 @@ done
 # ---- 6. the service ----
 say "Starting Command Center"
 render_unit() {
-  sed -e "s|@USER@|$TARGET_USER|g" -e "s|@ROOT@|$ROOT|g" -e "s|@DATA@|$DATA_DIR|g" "$1/deploy/systemd/skywave.service" > "$UNIT"
-  systemctl daemon-reload
+  sed -e "s|@USER@|$TARGET_USER|g" -e "s|@ROOT@|$ROOT|g" -e "s|@DATA@|$DATA_DIR|g" "$1/deploy/systemd/skywave.service" > "$UNIT.new" \
+    && mv "$UNIT.new" "$UNIT" && systemctl daemon-reload
 }
-wait_for_server() {
-  local status
+wait_for_server() {              # up, and able to say what the alarms are doing (409: the family has not set it up yet)
+  local status code
   for _ in $(seq 1 60); do
     status="$(curl -fsS -m 3 http://127.0.0.1:8080/api/status 2>/dev/null || true)"
-    [[ "$status" == *'"ok": true'* ]] && return 0
+    code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 http://127.0.0.1:8080/api/alarm 2>/dev/null || true)"
+    [[ "$status" == *'"ok": true'* && ( "$code" == 200 || "$code" == 409 ) ]] && return 0
     sleep 1
   done
   return 1
 }
+# a release that runs but could never update itself again would be a dead end, so that counts as not starting
+updater_ready() { PYTHONPATH="$REL/apps/center" "$REL/venv/bin/python" -P -m skywave_center.update --selftest; }
+# a unit file is replaced whole or not at all: a power cut must not leave an empty one
+render() {   # render <release> <unit file name>
+  [ -s "$1/deploy/systemd/$2" ] || return 1
+  sed -e "s|@USER@|$TARGET_USER|g" -e "s|@ROOT@|$ROOT|g" -e "s|@DATA@|$DATA_DIR|g" "$1/deploy/systemd/$2" \
+    > "/etc/systemd/system/$2.new" && mv "/etc/systemd/system/$2.new" "/etc/systemd/system/$2"
+}
+# the very command the update service will run, from the unit just written
+updater_runs() {
+  local unit=/etc/systemd/system/skywave-update.service cmd path
+  cmd="$(sed -n 's/^ExecStart=//p' "$unit")"; path="$(sed -n 's/^Environment=PYTHONPATH=//p' "$unit")"
+  [ -n "$cmd" ] || return 1
+  # shellcheck disable=SC2086
+  PYTHONPATH="$path" $cmd --selftest
+}
+setup_updates() {   # setup_updates <release>: the daily updater
+  mkdir -p "$ETC" "$STATE" \
+    && printf 'USER_NAME="%s"\nDATA_DIR="%s"\n' "$TARGET_USER" "$DATA_DIR" > "$ETC/install.env" \
+    && { [ -z "$CHANNEL" ] && [ -f "$ETC/channel" ] || printf '%s\n' "${CHANNEL:-stable}" > "$ETC/channel"; } \
+    && render "$1" skywave-update.service && render "$1" skywave-update.timer && render "$1" skywave-update.path \
+    && systemctl daemon-reload && updater_runs \
+    && systemctl enable skywave-update.timer skywave-update.path >/dev/null \
+    && systemctl restart skywave-update.timer skywave-update.path \
+    && systemctl is-active --quiet skywave-update.timer skywave-update.path
+}
+# The way back after a cut-off update lives outside the releases, and only a release that has proved itself replaces it.
+setup_recovery() {  # setup_recovery <release>
+  mkdir -p /usr/local/lib/skywave \
+    && install -m 755 "$1/deploy/recover.sh" /usr/local/lib/skywave/recover.new \
+    && mv /usr/local/lib/skywave/recover.new /usr/local/lib/skywave/recover \
+    && render "$1" skywave-recover.service && systemctl daemon-reload \
+    && systemctl enable skywave-recover.service >/dev/null
+}
 activate() { render_unit "$REL" && systemctl enable skywave >/dev/null \
-  && { systemctl reset-failed skywave 2>/dev/null || true; } && systemctl restart skywave && wait_for_server; }
+  && { systemctl reset-failed skywave 2>/dev/null || true; } && systemctl restart skywave && wait_for_server \
+  && updater_ready && setup_updates "$REL"; }
 if ! activate; then
   journalctl -u skywave -n 30 --no-pager || true
   if [ -n "$PREV" ] && [ "$PREV" != "$(readlink -f "$REL")" ]; then
     note "the new release did not start: going back to the one that worked ($PREV)"
     switch_to "$PREV"; render_unit "$PREV" && { systemctl reset-failed skywave 2>/dev/null || true; } && systemctl restart skywave
     wait_for_server && note "the earlier release is running again"
+    if [ -s "$PREV/deploy/systemd/skywave-update.timer" ]; then setup_updates "$PREV" || note "updates could not be set up again"; fi
   fi
   die "Command Center $VERSION did not start. The lines above say why."
 fi
 note "Command Center is answering on http://localhost:8080"
 date +%s > "$REL/.healthy"                      # only a release that has started and answered counts as good
+setup_recovery "$REL" || die "could not set up the way back after a cut-off update"
+number_in() { local n; n="$(cat "$1" 2>/dev/null || true)"; case "$n" in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
+BUILD="$(number_in "$REL/BUILD")"                             # the updater never goes below the highest that worked
+if [ "$BUILD" -gt "$(number_in "$STATE/highest")" ]; then
+  printf '%s\n' "$BUILD" > "$STATE/highest.new" && mv "$STATE/highest.new" "$STATE/highest"
+fi
 # keep the two newest good releases (and the one that was live); delete the rest, and runs that were cut off
 n=0
 while read -r _ dir; do
@@ -211,7 +273,11 @@ for dir in "$ROOT"/releases/*/; do
   [ -f "${dir}.healthy" ] || [ "$(readlink -f "$dir")" = "$(readlink -f "$ROOT/current")" ] || rm -rf "$dir"
 done
 
-# ---- 7. the kiosk ----
+# ---- 7. updates ----
+ln -sfn "$ROOT/current/apps/center/bin/skywave-update" /usr/local/bin/skywave-update
+note "Updates: each afternoon, from the $(cat "$ETC/channel") channel"
+
+# ---- 8. the kiosk ----
 if [ "$KIOSK" -eq 1 ]; then
   say "Setting up the touchscreen to start Command Center by itself"
   CFG="$HOME_DIR/.config/labwc"
@@ -219,7 +285,7 @@ if [ "$KIOSK" -eq 1 ]; then
   [ ! -L "$AUTOSTART" ] || die "$AUTOSTART is a link. Remove it, then run the installer again."
   # Raspberry Pi OS starts labwc with -m (merge), so the desktop's own autostart still runs and this adds to it.
   # Written as the login itself, keeping any lines it already has.
-  OTHERS="$(grep -v -x -F -e "$AUTOSTART_NOTE" -e "$AUTOSTART_LINE" "$AUTOSTART" 2>/dev/null || true)"
+  OTHERS="$(runuser -u "$TARGET_USER" -- grep -v -x -F -e "$AUTOSTART_NOTE" -e "$AUTOSTART_LINE" "$AUTOSTART" 2>/dev/null || true)"
   # shellcheck disable=SC2016
   { printf '%s\n' "$AUTOSTART_NOTE" "$AUTOSTART_LINE"          # first, so a line like "exit 0" further down cannot stop it
     [ -z "$OTHERS" ] || printf '%s\n' "$OTHERS"

@@ -110,8 +110,9 @@ installs, checks the service and files, sets up with a ZIP code and works out th
 doctor's answers, starts the kiosk under a headless `labwc -m` beside a system autostart, kills Chromium and sees it come
 back with a clean profile, runs the installer a second time (keeping the login's own autostart lines, no internet
 needed), refuses a damaged, a merged and a stray-file bundle, upgrades twice (keeping the last two releases), rolls back
-a release that cannot start, installs a changed build under an old name, and uninstalls (keeping the data). It cannot
-test the screen, touch or sound.
+a release that cannot start, installs a changed build under an old name, takes a signed update through the real updater
+and rolls a broken one back, and uninstalls (keeping the data). CI runs it on every push. It cannot test the screen,
+touch or sound.
 
 ## `skywave-doctor`
 
@@ -121,7 +122,40 @@ on the card. `--beep` plays a chime, `--json` is for programs, and `--fix-sound`
 login: the USB speaker becomes the default output, unmuted, between 30% and 60% volume (the kit notes a Pi that rebooted
 when the speaker was loud). Nothing in its output names the ZIP code, the place or the home's internet address.
 
+## Updates
+
+The installer sets up `skywave-update` (`apps/center/skywave_center/update.py`). `skywave-update.timer` runs it about
+1 PM and 4 PM (and at the next start, if the Pi was off). It does nothing while an alarm is going off or due within two
+hours. Otherwise it asks GitHub for Skywave's releases and takes the newest one with a higher build number (the count of
+commits) whose `update.json` is signed with the release key: the download must match the signed size and SHA-256, and
+is installed by its own `install.sh`, which checks the new server answers and the release can update itself, and goes
+back to the old one if not. A release that fails three times is left alone. It never goes below the newest build that
+has worked on that Pi. If the power goes during an update, `skywave-recover` (at boot, before Command Center) goes back
+to the last release that worked. An update leaves the desktop's kiosk settings as they are. The screen reloads itself from the home
+screen once the new server is up. The speaker watcher and kiosk scripts pick up changes at the next restart. The family's
+data in `~/.skywave` is not touched, and nothing about the family is sent: the Pi only downloads.
+
+```bash
+skywave-update --status      # what happened last time
+skywave-update --request     # look now; no password, because it can only install a signed, newer release
+sudo skywave-update --force  # look now even near an alarm, or after three failures
+```
+
+`/etc/skywave/channel` is `stable` (what families get) or `test` (pre-releases too): `sudo bash install.sh --channel test`
+sets it for a bench Pi. Switch updates off with `sudo systemctl disable --now skywave-update.timer skywave-update.path`.
+
+## Publishing a release
+
+```bash
+uv run python tools/publish_release.py                 # this commit, signed, as a pre-release: test Pis take it
+uv run python tools/publish_release.py --promote 57    # build 57 has run on a test Pi: give it to everyone
+```
+
+It refuses uncommitted or unpushed work, and a commit CI has not passed. The private key is `~/.config/skywave-release/key` on the maintainer's
+computer (never in the repo); its public half is `deploy/release-signers`. Keep a safe copy: without the key, a Pi takes
+no more updates until someone installs one by hand. To change keys: list both public keys in `deploy/release-signers`,
+publish that signed with the old key, sign later releases with the new one, and drop the old line afterwards.
+
 ## Not built yet
 
-The one-line `curl` installer, signed releases and the daily updater with a health check and rollback (the plan is in
-the handoff notes). They need a published release; the offline bundle does not.
+The one-line `curl` installer (the offline bundle does the same job).

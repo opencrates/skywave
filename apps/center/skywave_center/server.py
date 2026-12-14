@@ -107,6 +107,19 @@ ROUTES = {
 }
 
 
+def release() -> str:
+    """Which build is serving, from the files the release was unpacked with ("dev" in a checkout). The screen reloads
+    itself when this changes, so an update shows without anyone restarting the Pi."""
+    root = Path(__file__).resolve().parents[3]
+    try:
+        return " ".join((root / n).read_text().strip() for n in ("VERSION", "BUILD"))
+    except OSError:
+        return "dev"
+
+
+RELEASE = release()                 # read once: it names the code this process is running, whatever changes on disk
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(UI), **kw)
@@ -183,7 +196,7 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:                   # a damaged log must not stop the screen: show everything rather than nothing
                 traceback.print_exc()
                 seen, activation = reveal.ALL, unlock.states(play.kit(), [], True)
-            return self._json(200, {"reveal": seen, "ok": True, "demo": feeds.demo(), "now": clock.now().isoformat(),
+            return self._json(200, {"reveal": seen, "release": RELEASE, "ok": True, "demo": feeds.demo(), "now": clock.now().isoformat(),
                                     "configured": s.lat is not None, "timezone": s.timezone, "flip_screen": s.flip_screen,
                                     "missions": [m["mission"] for m in MANIFESTS],
                                     "activation": {str(n): v for n, v in activation.items()},

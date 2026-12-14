@@ -18,6 +18,7 @@ echo "skywave-recover: the last release never proved it works; back to $best"
 
 # the unit files may be the unproved release's too
 if [ -f "$ETC/install.env" ]; then
+  # shellcheck source=/dev/null
   . "$ETC/install.env"                                                    # written by the installer: USER_NAME, DATA_DIR
   units="$(dirname "$UNIT")"
   for name in skywave.service skywave-update.service skywave-update.timer skywave-update.path; do

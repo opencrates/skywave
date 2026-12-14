@@ -257,7 +257,8 @@ def test_the_installer_asks_for_sudo_and_rejects_unknown_options():
 
 @pytest.mark.skipif(not shutil.which("shellcheck"), reason="shellcheck is installed in CI")
 def test_every_shell_script_passes_shellcheck():
-    scripts = [INSTALL, ROOT / "deploy" / "test" / "run.sh", *sorted((ROOT / "apps" / "center" / "bin").glob("skywave-*"))]
+    scripts = [INSTALL, ROOT / "deploy" / "recover.sh", ROOT / "deploy" / "test" / "run.sh",
+               *sorted((ROOT / "apps" / "center" / "bin").glob("skywave-*"))]
     p = subprocess.run(["shellcheck", "-x", *map(str, scripts)], capture_output=True, text=True)
     assert p.returncode == 0, p.stdout + p.stderr
 

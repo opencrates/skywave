@@ -40,6 +40,18 @@ Checks the installer makes before it changes anything: exactly one release tarba
 `wheels/` and `data/` is listed in `SHA256SUMS`, and every listed file matches. (`SHA256SUMS` catches a damaged or
 mixed-up copy; it does not defend against someone who can rewrite the whole folder.)
 
+## Notes from a phone
+
+Command Center's own server answers only the touchscreen (127.0.0.1:8080). A grown-up can also turn on **Grown-ups > Notes
+from your phone**, which needs the PIN. That opens a second, much smaller server on port 8082 of the home network
+(`skywave_center/phone.py`): one page that reads and writes the note shown when the alarm next rings, and says when that is.
+Nothing else can be reached through it. It is off until it's turned on, and turning it off closes the port.
+
+The QR code holds this Pi's address and a random key, and only a phone with the key gets an answer. **New code** stops
+the phones that have the old one. The home network carries the note and the key unencrypted: someone already on it who can
+watch its traffic could read or change the note, and nothing more. The PIN never goes over the network. If the router gives
+the Pi a new address, scan the code again.
+
 ## The portrait panel
 
 The Touch Display 2 is 720x1280. Rather than rotate the desktop and calibrate touch (which cannot be tested without the

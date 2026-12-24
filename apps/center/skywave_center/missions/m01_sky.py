@@ -7,15 +7,17 @@ import threading
 import traceback
 from datetime import date, datetime, timedelta
 
-from .. import alarm as alarm_mod, feeds, gear, sky
+from .. import alarm as alarm_mod, feeds, gear, sky, tonight
 from ..config import Settings
 
 MANIFEST = {
     "mission": 1,
     "features": ["moon-phases", "planets-tonight", "space-station-passes", "meteor-showers", "rocket-launches",
                  "nasa-picture", "aurora-chance", "sunrise-alarm", "sky-tiles", "internet-sky-tiles", "gear-up",
+                 "tonights-one-thing", "your-window", "alarm-message", "phone-notes",
                  "setup-screen", "alarm-settings", "mission-levels", "logbook", "grown-up-summary"],
-    "api": ["/api/sky", "/api/calendar", "/api/gear", "/api/alarm", "/api/settings", "/api/progress"],
+    "api": ["/api/sky", "/api/calendar", "/api/gear", "/api/alarm", "/api/settings", "/api/progress",
+            "/api/tonight", "/api/window"],
     # the level tasks and logbook counters this mission's code checks (missions/m01_levels.py)
     "tasks": ["m01-l1-setup", "m01-l1-tour", "m01-l1-alarm", "m01-l2-moon", "m01-l2-planet", "m01-l2-station",
               "m01-l3-full-moon", "m01-l3-plan-pass", "m01-l3-meteors"],
@@ -118,6 +120,23 @@ def sky_screen(s: Settings, now: datetime) -> dict:
         "tonight": {"at": "now" if late else "8 PM", "sky": short_sky(tonight["sky"]) if tonight else None,
                     "temp_f": tonight["temp_f"] if tonight else None, "gear": stargaze["items"] if stargaze else []},
     }
+
+
+def tonight_screen(s: Settings, now: datetime) -> dict:
+    """Tonight's one thing to look for (tonight.py)."""
+    p = place(s)
+    hours = _safe(lambda: feeds.hourly_forecast(s.lat, s.lon), None) or []
+
+    def cloudy(d: date) -> bool:                       # most of 5 PM to 9 PM; not when the forecast doesn't say
+        looks = [short_sky(h["sky"]) for hour in range(17, 21)
+                 if (h := gear._at(hours, datetime(d.year, d.month, d.day, hour, tzinfo=p.zone)))]
+        return sum(x not in ("Clear", "Some clouds") for x in looks) * 2 > len(looks)
+    return tonight.screen(now, p, _safe(feeds.iss_tle, None), s.window, cloudy)
+
+
+def window_screen(s: Settings, now: datetime) -> dict:
+    """What the kid can find their window's direction with right now."""
+    return {"facing": s.window, "guide": tonight.guide(now, place(s))}
 
 
 def night_sky(hours: list[dict], d, p: sky.Place) -> str | None:

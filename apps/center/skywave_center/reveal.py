@@ -6,6 +6,7 @@ In order (each step needs the ones before it):
     awake   the Mission 1 code from the book has been typed: the Sky Command card appears
     moons   the NASA picture has been opened: the moon row (and through it the sky calendar) appears
     alarm   the sky calendar has been opened: the Sky Command tour is done, and the alarm button appears
+    tonight an alarm has been saved: the home screen says tonight's one thing to look for
     more    level 1's star (finished setup, an alarm set and silenced, the tour): everything else appears
 
 Worked out from the event log, so it is the same after a restart, a USB restore or a "new explorer" (who starts the
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 from . import progress, unlock
 
-ALL = {"awake": True, "moons": True, "alarm": True, "more": True}
+ALL = {"awake": True, "moons": True, "alarm": True, "tonight": True, "more": True}
 
 
 def reveal(kit: dict, events: list[dict], star1: bool, alarm_on: bool = False) -> dict[str, bool]:
@@ -32,5 +33,6 @@ def reveal(kit: dict, events: list[dict], star1: bool, alarm_on: bool = False) -
     moons = awake and (progress.saw(mine, "apod") or tour or star1)
     alarm = (moons and (progress.saw(mine, "calendar") or tour or progress.marked(mine, "m01-l1-alarm") or star1)
              or awake and alarm_on)
+    tonight = moons and alarm and (progress.saw(mine, "alarm-saved") or progress.marked(mine, "m01-l1-alarm") or star1)
     more = alarm and star1
-    return {"awake": awake, "moons": moons, "alarm": alarm, "more": more}
+    return {"awake": awake, "moons": moons, "alarm": alarm, "tonight": tonight, "more": more}

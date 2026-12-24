@@ -11,6 +11,7 @@ missions' hardware was known (kit/parts.yaml).
 | Levels, logbook, news | `skywave.db`, `events` table (append-only; SQLite since Nov 2026) | a few events a day |
 | Feed caches (NASA, NWS, launches, orbits) | one JSON file per URL | refreshed every few hours |
 | Alarm silence, PIN guard | `silenced.txt`, `pin-guard.json` | tiny |
+| A grown-up's waiting note, and their phones' key | `phone.json` | tiny |
 
 JSON files are right for settings and caches. They aren't right for what comes next, so the event log has
 already moved to SQLite (below), ready for Mission 2's readings.

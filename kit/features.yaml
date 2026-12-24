@@ -54,6 +54,22 @@ features:
   mission: 1
   title: Grown-up summary, mark-done, new explorer, and logbook backup to a USB stick
   status: built
+- id: tonights-one-thing
+  mission: 1
+  title: "Tonight's one thing to look for: when, and which way"
+  status: built
+- id: your-window
+  mission: 1
+  title: Find out which way your window faces, using the Sun or the Moon
+  status: built
+- id: alarm-message
+  mission: 1
+  title: Your own message when the alarm rings
+  status: built
+- id: phone-notes
+  mission: 1
+  title: A note from a grown-up's phone, shown when the alarm rings (off until a grown-up turns it on)
+  status: built
 - id: overnight-report
   mission: 1
   title: Wake-up report

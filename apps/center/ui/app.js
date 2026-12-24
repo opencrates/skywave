@@ -63,7 +63,10 @@ const GEAR_ICON = { rain: "i-umbrella", snow: "i-snow", coat: "i-jacket", jacket
 /* ---- navigation ---- */
 function show(id) {
   if (id === "home" && !REVEAL.awake) return openCode(true);       // nothing else until the Mission 1 code is typed
-  if (id !== "sky") $("pop").hidden = true;
+  if (id !== "grownup") closePhone();
+  if (id !== "alarmset") closeTyper();
+  if (id === "bedside") { $("pop").hidden = $("form").hidden = true; F = null; holdCheers(true); }  // an alarm: good news waits until it's over
+  else if (id !== "sky") closePop();
   if (id !== "alarmset" && (PREVIEWING || Object.keys(PAUSED_AT).length)) { stopPreview(true); }
   for (const s of document.querySelectorAll(".screen")) s.hidden = s.id !== id;
 }
@@ -109,6 +112,7 @@ function applyReveal(next) {
   hide("#alarmBtn", !REVEAL.alarm);
   hide("#logbookBtn, #levelsBtn, #skyStats, #skyListPanel, #tiles, #powers", !REVEAL.more);
   hide("#moonRow", !REVEAL.moons);
+  drawTonight();
   $("sky").classList.toggle("full", REVEAL.more);       // tonight's moon fills the side until the rest arrives
   if (!REVEAL.more) { $("news").hidden = true; $("gearChip").hidden = true; }
   if (!before) return;
@@ -385,6 +389,7 @@ function drawAlarmNow() {
   $("alRemove").textContent = $("alRemove").dataset.sure ? "Tap again to remove" : "Remove";
   $("alDays").innerHTML = DAY_NAMES.map(d => `<button type="button" class="opt" data-day="${d}" aria-pressed="${a.days.includes(d)}">${cap(d)}</button>`).join("");
   drawGlow(a.glow_minutes);
+  $("alMessageSays").textContent = a.message || RISE; $("alMessage").classList.toggle("plain", !a.message);
   $("alSound").innerHTML = SOUND_CHOICES.map(x => `<button type="button" class="opt" data-sound="${x}" aria-pressed="${a.sound === x}"></button>`).join("");
   if (PREVIEWING && PREVIEWING !== a.sound) stopPreview();                     // another sound is chosen now
   for (const name of Object.keys(PAUSED_AT)) if (name !== a.sound) delete PAUSED_AT[name];
@@ -462,7 +467,7 @@ function paintDay(d) {
 }
 $("alarmset").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "alNew") { finishWheels(); ALARMS.push({ enabled: true, time: "07:00", days: [], glow_minutes: 10, sound: "chimes" }); PICKED = ALARMS.length - 1; return changed(); }
+  if (b.id === "alNew") { finishWheels(); ALARMS.push({ enabled: true, time: "07:00", days: [], glow_minutes: 10, sound: "chimes", message: "" }); PICKED = ALARMS.length - 1; return changed(); }
   if (b.dataset.slot) { finishWheels(); PICKED = +b.dataset.slot; delete $("alRemove").dataset.sure; return drawAlarm(); }
   if (b.dataset.slotOn) { const a = ALARMS[+b.dataset.slotOn]; a.enabled = !a.enabled; return changed(); }
   const a = picked(); if (!a) return;
@@ -477,6 +482,50 @@ $("alarmset").addEventListener("click", e => {
   }
   else return;
   changed();
+});
+$("alMessage").addEventListener("click", () => {
+  const a = picked(); if (!a) return;
+  finishWheels();
+  typeWords("Message when it rings", a.message || "", MESSAGE_MAX, words => { a.message = words; changed(); });
+});
+
+/* ---- typing: a keyboard on the touchscreen. The first letter is a capital; so is one after a full stop. ---- */
+const RISE = "Rise and shine!";
+let MESSAGE_MAX = 60, TY = null;
+const KEY_ROWS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.!?"];
+function typeWords(title, text, max, done) {
+  TY = { text, max, done, shift: null };
+  $("tyTitle").textContent = title; drawTyper(); $("typer").hidden = false; $("tyKeys").querySelector("[data-ty='done']").focus({ preventScroll: true });
+}
+const tyCapital = () => TY.shift ?? /(^|[.!?] )$/.test(TY.text);
+function drawTyper() {
+  const up = tyCapital();
+  $("tyText").innerHTML = `${esc(TY.text).replace(/ $/, "&nbsp;")}<i class="caret on"></i>`;
+  $("tyLeft").textContent = TY.max - TY.text.length;
+  paint($("tyKeys"), KEY_ROWS.map(r => `<div>${[...r].map(k => { const c = up ? k.toUpperCase() : k; return `<button type="button" data-ty-key="${esc(c)}">${esc(c)}</button>`; }).join("")}</div>`).join("")
+    + `<div class="ty-last"><button type="button" data-ty="shift" aria-pressed="${up}">Shift</button><button type="button" data-ty="space">Space</button><button type="button" data-ty="back" aria-label="Delete">⌫</button><button type="button" data-ty="clear">Clear</button><button type="button" class="go" data-ty="done">Done</button></div>`);
+}
+function tyPress(what, key) {
+  if (!TY) return;
+  if (what === "done") { const t = TY; closeTyper(); return t.done(t.text.trim().replace(/\s+/g, " ")); }
+  if (what === "shift") TY.shift = !tyCapital();
+  else if (what === "back") TY.text = [...TY.text].slice(0, -1).join("");
+  else if (what === "clear") TY.text = "";
+  else if (TY.text.length + key.length <= TY.max) TY.text += key;
+  if (what !== "shift") TY.shift = null;
+  drawTyper();
+}
+function closeTyper() { $("typer").hidden = true; TY = null; }
+$("tyKeys").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  tyPress(b.dataset.ty, b.dataset.ty === "space" ? " " : b.dataset.tyKey);
+  if (TY && e.detail) $("tyKeys").querySelector("[data-ty='done']").focus({ preventScroll: true });      // after a tap, a real keyboard's Enter still means Done
+});
+$("tyCancel").addEventListener("click", closeTyper);
+addEventListener("keydown", e => {               // a real keyboard, plugged in or Bluetooth
+  if (!TY || e.ctrlKey || e.metaKey || e.altKey) return;
+  const what = { Backspace: "back", Escape: "cancel" }[e.key] || (e.key === "Enter" && !(e.target.closest && e.target.closest("#typer button:not([data-ty='done'])")) ? "done" : "");
+  if (what === "cancel") closeTyper(); else if (what) tyPress(what); else if (e.key.length === 1 && !(e.key === " " && e.target.closest && e.target.closest("#typer button:not([data-ty='done'])"))) tyPress("", e.key); else return;
+  e.preventDefault();
 });
 function alarmButton(a) { $("alarmBtn").textContent = a && a.next ? `ALARM ${clock12(a.alarm)}` : "ALARM OFF"; }
 
@@ -523,7 +572,96 @@ $("setupSave").addEventListener("click", async () => {
   FORM = r.data; tz.zone = FORM.timezone;
   await loadActivation(); show("home"); refreshAll();
 });
-const OPEN = { code: openCode, alarmset: openAlarm, setup: openSetup, levels: openLevels, logbook: openLogbook, grownup: openGrownup };
+const OPEN = { code: openCode, alarmset: openAlarm, tonight: openTonight, window: openWindow, setup: openSetup, levels: openLevels, logbook: openLogbook, grownup: openGrownup };
+
+/* ---- tonight's one thing: what to look for this evening, when, and which way ---- */
+const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"], POINT_NAMES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+const nameOf = d => POINT_NAMES[POINTS.indexOf(d)];
+let TONIGHT = null, WIN = null;
+async function loadTonight() {
+  try { TONIGHT = await api("/api/tonight"); } catch (e) { TONIGHT = null; }     // an old answer must not send a kid out
+  drawTonight();
+}
+const tonightWhen = x => x.now ? `Now, until ${fmtTime(x.until)}` : `${x.tomorrow ? "Tomorrow" : "Tonight"} at ${fmtTime(x.start)}`;
+const crossing = x => x.kind === "station" && x.now;          // it's on the move: only where it came from is certain
+const tonightWhere = x => !x.word ? "" : crossing(x) ? `it comes from the ${x.word}` : x.window ? `${x.word}, ${x.window.say}` : `look ${x.word}`;
+function drawTonight() {
+  const x = TONIGHT && TONIGHT.thing, b = $("tonightBtn");
+  b.hidden = !x || !REVEAL.tonight;
+  if (!x) { if (!$("tonight").hidden) show("home"); return; }
+  b.classList.toggle("now", x.now);
+  paint(b, `<span class="ts-label">${x.now ? "NOW" : x.tomorrow ? "TOMORROW" : "TONIGHT"}</span><b>${esc(x.title)}</b><span class="ts-where">${esc([x.now ? `until ${fmtTime(x.until)}` : fmtTime(x.start), tonightWhere(x)].filter(Boolean).join(" · "))}</span><span aria-hidden="true">▶</span>`);
+  if ($("tonight").hidden) return;
+  $("tnBar").textContent = x.tomorrow ? "TOMORROW'S ONE THING" : "TONIGHT'S ONE THING";
+  paint($("tnDial"), dial(TONIGHT.facing, x.direction, x.name));
+  const w = x.window, form = { Moon: "moonspotting", "Full moon": "moonspotting", Moonrise: "moonspotting", "Space station": "station-sightings" }[x.name] || (x.kind === "planet" ? "planets-seen" : "");
+  const t = form && PROG && logTask(form);
+  const where = !x.word ? "Look anywhere dark." : crossing(x) ? `It comes from the ${esc(x.word)} and crosses the sky. Look all around for it.` : w ? `Look ${esc(x.word)}: ${esc(w.say)}.` : `Look ${esc(x.word)}.`;
+  const other = w && !w.visible && !crossing(x) ? `<p class="tn-tip">You can't see it from your window. Try one that faces ${esc(x.word)}, or go outside with a grown-up.</p>` : "";
+  paint($("tnSide"), `<h1 class="tn-title">${esc(x.title)}</h1><p class="tn-when">${esc(tonightWhen(x))}</p><p class="tn-where">${where}</p>${other}<p class="tn-look">${esc(x.look_for)}</p>
+    ${x.clouds ? `<p class="tn-tip">Clouds are forecast. Peek anyway: they often have gaps.</p>` : ""}
+    <div class="tn-acts">${t && x.now ? `<button type="button" class="save" data-form="${t.form}" data-task="${t.id}">I found it!</button>` : ""}<button type="button" class="opt" data-open="window">${TONIGHT.facing ? "My window" : "Which way does my window face?"}</button></div>`);
+}
+const onScreen = () => document.querySelector(".screen:not([hidden])").id;
+async function openTonight() {        // at once, from what the strip already knows; the newest answer fills in behind it
+  if (!TONIGHT || !TONIGHT.thing) { const from = onScreen(); await loadTonight(); if (onScreen() !== from) return; if (!TONIGHT || !TONIGHT.thing) return show("home"); }
+  show("tonight"); drawTonight(); loadTonight();
+}
+$("tnSide").addEventListener("click", e => { const f = e.target.closest("[data-form]"); if (f) openForm(f.dataset.form, f.dataset.task); });
+
+/* The dial: home in the middle, the compass around it, and an arrow at what to look for. Once Command Center knows which
+   way the window faces, the dial turns so the window is at the top, the way it is when you stand looking out. */
+function dial(facing, to, label, pick) {
+  const turn = facing ? -45 * POINTS.indexOf(facing) : 0, at = (i, r) => { const a = (45 * i + turn - 90) * Math.PI / 180; return [250 + r * Math.cos(a), 250 + r * Math.sin(a)]; };
+  const f = v => v.toFixed(1), i = POINTS.indexOf(to);
+  const letters = POINTS.map((p, n) => { const [x, y] = at(n, 196), on = p === (pick ? facing : to);
+    return `<g class="pt${on ? " on" : ""}${p.length === 1 ? " main" : ""}"${pick ? ` data-point="${p}" role="button" tabindex="0" aria-pressed="${on}" aria-label="My window faces ${POINT_NAMES[n]}"` : ""}><circle cx="${f(x)}" cy="${f(y)}" r="38"/><text x="${f(x)}" y="${f(y + 9)}" text-anchor="middle">${p}</text></g>`; }).join("");
+  const home = `<g class="room"><rect x="195" y="195" width="110" height="110" rx="8"/>${facing ? `<path class="pane" d="M218 195h64"/><text x="250" y="184" text-anchor="middle">YOUR WINDOW</text>` : ""}<text x="250" y="257" text-anchor="middle">HOME</text></g>`;
+  let arrow = "";
+  if (i >= 0) { const [x0, y0] = at(i, 84), [x1, y1] = at(i, 148), a = 45 * i + turn;
+    arrow = `<g class="arrow"><path d="M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}"/><path d="M-11 9L0 -8L11 9" transform="translate(${f(x1)} ${f(y1)}) rotate(${a})"/></g>`; }
+  const says = [to && `${label}: ${nameOf(to)}`, facing && `your window faces ${nameOf(facing)}`].filter(Boolean).join("; ");
+  return `<svg viewBox="0 0 500 500" ${pick ? `role="group" aria-label="Pick the way your window faces"` : `role="img" aria-label="${esc(says || "A compass")}"`}><circle class="rim" cx="250" cy="250" r="196"/>${home}${arrow}${letters}</svg>`;
+}
+
+/* Which way the window faces: found by looking for the sun or moon through it, or picked with a phone's compass. */
+async function openWindow() {
+  const from = onScreen();
+  try { WIN = await api("/api/window"); } catch (e) { return; }
+  if (onScreen() !== from) return;                      // a slow answer: the kid went somewhere else, or an alarm is on
+  drawWindow(); show("window");
+}
+async function lookAgain(say = $("winMsg") ? $("winMsg").textContent : "") {      // the sun and moon move while the screen is open
+  const ask = WIN_ASK; let w = WIN;
+  try { w = await api("/api/window"); } catch (e) {}
+  if (ask !== WIN_ASK || $("window").hidden) return;      // the kid has picked since: this answer is older
+  WIN = w; drawWindow(say);
+}
+function drawWindow(say = "") {
+  const g = WIN.guide, at = WIN.facing;
+  paint($("winDial"), dial(at, "", "", true));
+  const n = POINTS.indexOf(at), way = k => POINT_NAMES[(n + k + 8) % 8];
+  const known = at ? `<h1 class="tn-title">Your window faces ${nameOf(at)}</h1><p class="tn-where">Stand at it and look out. To your left is ${way(-2)}, to your right is ${way(2)}, and behind you is ${way(4)}.</p>` : `<h1 class="tn-title">Which way does your window face?</h1>`;
+  const ask = g ? `<p class="tn-look">${g.name === "Sun" ? `The Sun is in the ${g.word} right now. Look out of your window for where its light comes from. <b>Never look right at the Sun.</b>` : `The Moon is in the ${g.word} right now. Look for it out of your window.`}</p>
+      <div class="tn-seen"><button type="button" class="opt" data-seen="left">It's to the left</button><button type="button" class="opt" data-seen="ahead">Straight out</button><button type="button" class="opt" data-seen="right">It's to the right</button></div>
+      <button type="button" class="opt" data-seen="no">I can't see it from here</button>`
+    : `<p class="tn-look">The Sun rises in the east and sets in the west. Come back when the Sun or the Moon is out, and Command Center will help you work it out.</p>`;
+  paint($("winSide"), `${known}${at ? `<p class="tn-tip">Not right? Look again, or tap the dial.</p>` : ""}${ask}<p class="msg" id="winMsg" role="status">${esc(say)}</p>${at ? "" : `<p class="tn-tip">Or ask a grown-up to check with a phone's compass, then tap that point on the dial.</p>`}`);
+}
+let WIN_ASK = 0;
+async function setWindow(body) {
+  WIN_ASK++;
+  const r = await post("/api/window", body);
+  if (!r.ok) return lookAgain(r.data.error || "Couldn't save. Try again.");
+  WIN_ASK++; WIN.facing = r.data.facing; drawWindow("Saved!"); loadTonight();
+}
+$("winSide").addEventListener("click", e => {
+  const b = e.target.closest("[data-seen]"); if (!b) return;
+  if (b.dataset.seen === "no") return lookAgain(`Then your window doesn't face ${WIN.guide.word}. Look again later, when it has moved.`);
+  setWindow({ sees: WIN.guide.name, seen: b.dataset.seen });
+});
+$("winDial").addEventListener("click", e => { const p = e.target.closest("[data-point]"); if (p) setWindow({ facing: p.dataset.point }); });
+$("winDial").addEventListener("keydown", e => { const p = e.target.closest("[data-point]"); if (p && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setWindow({ facing: p.dataset.point }); } });
 
 /* ---- sky command ---- */
 let SKY = null;
@@ -576,9 +714,20 @@ async function loadSky() {
 function pop(title, html, hint = "") {
   $("popTitle").textContent = title; $("popBody").innerHTML = html;
   $("popHint").textContent = hint || "TAP TO CLOSE"; $("popClose").hidden = !hint; $("pop").classList.toggle("sticky", !!hint);
-  $("pop").hidden = false;
+  holdCheers(); $("pop").hidden = false;
 }
-$("pop").addEventListener("click", e => { if (!$("pop").classList.contains("sticky") || e.target.closest("#popClose")) $("pop").hidden = true; });
+/* What a kid just opened gets their whole attention: anything to celebrate waits until they close it (or, on the
+   sky calendar, until they have looked around). */
+let CHEER_WAITS = false, WAITING = [];
+function holdCheers(again = false) {      // a card already up goes away, and comes back later if there was no time to read it
+  clearTimeout(CAL_PAUSE); CHEER_WAITS = true;
+  if ($("cheer").hidden) return;
+  $("cheer").hidden = true; clearTimeout(cheer.t);
+  if (again || Date.now() - cheer.at < 1000) WAITING.unshift(...cheer.lines);
+}
+function cheerNow() { clearTimeout(CAL_PAUSE); CHEER_WAITS = false; const w = WAITING; WAITING = []; cheer(w); }
+function closePop() { $("pop").hidden = true; cheerNow(); }
+$("pop").addEventListener("click", e => { if (!$("pop").classList.contains("sticky") || e.target.closest("#popClose")) closePop(); });
 $("apod").addEventListener("click", () => {
   if (!SKY) return;
   sawIt("apod");                  // a day without a picture still counts: the next step never waits on NASA
@@ -586,10 +735,75 @@ $("apod").addEventListener("click", () => {
   if (!a) return pop("NASA PICTURE OF THE DAY", `<p class="pop-none">Today's picture isn't here yet. It comes over Wi-Fi, so look again later.</p>`);
   const big = a.media_type === "image" ? safeUrl(a.hdurl) || safeUrl(a.url) : "";
   const words = String(a.explanation || "").split(". ").slice(0, 2).join(". ").replace(/\.?$/, ".");
-  pop("NASA PICTURE OF THE DAY", `<div class="pop-img">${big ? `<img src="${esc(big)}" alt="${esc(a.alt)}">` : ""}<span class="cap"><b>${esc(a.title)}</b><span>${esc(words)} ${a.credit ? "Credit: " + esc(a.credit) : "From NASA's Astronomy Picture of the Day."}</span></span></div>`);
+  pop("NASA PICTURE OF THE DAY", `<div class="pop-img">${big ? `<button type="button" class="zoom" aria-label="${esc(a.alt || a.title)}. Zoom in"><img src="${esc(big)}" alt="" draggable="false"></button>` : ""}<span class="cap"><b>${esc(a.title)}</b><span>${esc(words)} ${a.credit ? "Credit: " + esc(a.credit) : "From NASA's Astronomy Picture of the Day."}</span></span></div>`, big ? ZOOM_HINT.in : "");
+  if (big) zoomable($("popBody").querySelector(".zoom"));
 });
+/* A picture to look at up close: tap to zoom in on that spot, or pinch; drag to look around; double-tap or pinch
+   back to zoom out. Mouse: click, wheel, drag. Keyboard: Enter, and the arrows while zoomed in.
+   k is how many times bigger the picture is; x and y are how far its middle has moved, in stage pixels. */
+const ZOOM_HINT = { in: "TAP OR PINCH TO ZOOM IN", out: "DRAG TO LOOK AROUND · DOUBLE-TAP TO ZOOM OUT" };
+const ZOOM_TAP = 2.5, ZOOM_MAX = 6, DOUBLE_TAP = 500;   // milliseconds between two taps: roomy, for small hands
+function zoomable(el) {
+  const img = el.querySelector("img"), label = el.getAttribute("aria-label").replace(/Zoom in$/, "");
+  const down = new Map();                               // the fingers on the picture, and where each one is
+  let k = 1, x = 0, y = 0, from = null, moved = false, zoomedAt = -Infinity, tappedAt = -Infinity, tapped = null;
+  const at = e => {                                     // measured from the picture's middle, however the panel is turned
+    const r = el.getBoundingClientRect(), p = toStage(e.clientX, e.clientY), c = toStage(r.left + r.width / 2, r.top + r.height / 2);
+    return { x: p.x - c.x, y: p.y - c.y };
+  };
+  const draw = (glide = false) => {
+    const w = el.clientWidth, h = el.clientHeight, fit = Math.min(w / (img.naturalWidth || w), h / (img.naturalHeight || h));
+    const edge = (natural, room) => Math.max(0, ((natural || room) * fit * k - room) / 2);     // never dragged out of sight
+    const ex = edge(img.naturalWidth, w), ey = edge(img.naturalHeight, h);
+    x = Math.max(-ex, Math.min(ex, x)); y = Math.max(-ey, Math.min(ey, y));
+    img.style.transform = k === 1 ? "" : `translate(${x}px, ${y}px) scale(${k})`;
+    img.classList.toggle("glide", glide);
+    el.parentElement.classList.toggle("zoomed", k > 1);
+    el.setAttribute("aria-label", label + (k > 1 ? "Zoom out" : "Zoom in"));
+    $("popHint").textContent = k > 1 ? ZOOM_HINT.out : ZOOM_HINT.in;
+  };
+  const zoom = (to, p, q = p, glide = false) => {       // what was under p ends up under q
+    const next = Math.max(1, Math.min(ZOOM_MAX, to)), ix = (p.x - x) / k, iy = (p.y - y) / k;
+    k = next; x = q.x - ix * k; y = q.y - iy * k; draw(glide);
+  };
+  const out = () => { k = 1; x = y = 0; draw(true); };
+  const tap = (p, t) => {
+    if (k === 1) { zoomedAt = t; tappedAt = -Infinity; return zoom(ZOOM_TAP, p, p, true); }
+    if (t - zoomedAt < DOUBLE_TAP) { zoomedAt = -Infinity; return; }     // a double tap to zoom in: the second tap adds nothing
+    if (t - tappedAt < DOUBLE_TAP && Math.hypot(p.x - tapped.x, p.y - tapped.y) < 90) { tappedAt = -Infinity; return out(); }
+    tappedAt = t; tapped = p;                           // two quick taps on different things aren't a double tap
+  };
+  el.addEventListener("pointerdown", e => {
+    if (e.button || down.size === 2) return;            // a third finger or another mouse button does nothing
+    el.setPointerCapture(e.pointerId); down.set(e.pointerId, at(e));
+    if (down.size === 1) { from = at(e); moved = false; } else moved = true;
+  });
+  el.addEventListener("pointermove", e => {
+    if (!down.has(e.pointerId)) return;
+    const was = [...down.values()], p = at(e), one = down.get(e.pointerId); down.set(e.pointerId, p);
+    if (down.size === 2) {
+      const is = [...down.values()], mid = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), gap = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+      return zoom(k * gap(is) / Math.max(1, gap(was)), mid(was), mid(is));
+    }
+    if (Math.hypot(p.x - from.x, p.y - from.y) > 12) moved = true;       // a finger never holds quite still: still a tap
+    if (k > 1) { x += p.x - one.x; y += p.y - one.y; draw(); }
+  });
+  const lift = e => {
+    if (!down.delete(e.pointerId) || down.size) return;
+    if (k > 1 && k < 1.15) out();                       // pinched nearly all the way back
+    else if (!moved && e.type === "pointerup") tap(from, e.timeStamp);
+  };
+  el.addEventListener("pointerup", lift); el.addEventListener("pointercancel", lift);
+  el.addEventListener("wheel", e => { e.preventDefault(); const p = at(e); zoom(k * Math.exp(-e.deltaY * .002), p); if (k < 1.02) out(); }, { passive: false });
+  el.addEventListener("click", e => { if (!e.detail) k > 1 ? out() : zoom(ZOOM_TAP, { x: 0, y: 0 }, undefined, true); });      // Enter or space: no pointer
+  el.addEventListener("keydown", e => {
+    const d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (d && k > 1) { e.preventDefault(); x += d[0] * 120; y += d[1] * 120; draw(true); }
+  });
+}
 /* The sky calendar. The bottom row explains the marks; tap a day and it tells about that night instead. */
-let CAL = null, CAL_DAY = null;
+let CAL = null, CAL_DAY = null, CAL_LOOKED = new Set(), CAL_PAUSE = 0;
+const ENOUGH_DAYS = 3, PAUSE = 3000;                     // different days looked at, then this long without a tap
 const ymdDate = ymd => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d); };
 const calKey = () => `<div class="cal-key"><span>${SKY_MARK.best} Clear and dark: best for stars</span><span>${SKY_MARK.maybe} Dark, clouds not forecast yet</span><span>${SKY_MARK.cloudy} Dark but cloudy</span><span>${EV.meteor} Meteors</span><span>${EV.rocket} Rocket</span></div>`;
 function dayDetail(d) {
@@ -612,11 +826,14 @@ $("popBody").addEventListener("click", e => {
   const i = +cell.dataset.day; CAL_DAY = CAL_DAY === i ? null : i;          // the same day again: back to the marks
   for (const b of $("popBody").querySelectorAll("[data-day]")) b.setAttribute("aria-pressed", +b.dataset.day === CAL_DAY);
   $("calFoot").innerHTML = CAL_DAY == null ? calKey() : dayDetail(CAL.days[CAL_DAY]);
+  CAL_LOOKED.add(i); holdCheers();
+  if (CAL_LOOKED.size >= ENOUGH_DAYS) CAL_PAUSE = setTimeout(cheerNow, PAUSE);
 });
 $("moonRow").addEventListener("click", async () => {
   let c; try { c = await api("/api/calendar"); } catch (e) { return; }
+  if ($("sky").hidden || !$("pop").hidden) return;       // a slow answer: the kid has gone somewhere else, or it's open
   sawIt("calendar");
-  CAL = c; CAL_DAY = null;
+  CAL = c; CAL_DAY = null; CAL_LOOKED = new Set();
   const dows = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map(d => `<span class="dow">${d}</span>`).join("");
   const cells = c.days.map((d, i) => {
     const [y, mo, da] = d.date.split("-").map(Number);
@@ -782,9 +999,14 @@ function playSound(name, vol, preview = false, from = 0) {   // a preview isn't 
 const glowSound = p => ({ level: .02 + .16 * p * p, every: 40000 - 30000 * p });
 const ringSound = secs => Math.min(10, 2 + Math.floor(secs / 30)) / 10;
 const TONE_FULL = .45;                     // a made note's gain at full (bare tones are louder than recordings)
+let RING_FAILED = false;
+function wakeNote(words) { $("wakeNoteSays").textContent = words || ""; $("wakeNote").hidden = !words; }     // a grown-up's note
+/* The note stays through a second alarm (a "get up for real" one), until the kid leaves the wake-up screen. */
+let KEPT = { note: "", at: 0 };
+const keptNote = () => Date.now() - KEPT.at < 2 * 3600000 ? KEPT.note : "";
 let AWAKE = null;                          // "glow" or "ring" while the bedside screen is showing an alarm
 function resetBedside() {
-  $("ringText").textContent = "Rise and shine!";
+  RING_FAILED = false; $("ringText").textContent = RISE; wakeNote(keptNote());
   $("ring").hidden = true; $("bedClock").hidden = false; $("bedSub").hidden = false; $("wakeGear").hidden = true; $("wakeNews").hidden = true;
 }
 function wakeAudio() { try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (e) {} }
@@ -807,7 +1029,7 @@ function alarmShow(a) {
   if (mode !== "ring") { ringSince = 0; ringing = ""; }   // each ring starts soft
   if (mode === "night") {                 // night: leave whatever screen is up alone, unless an alarm put us on bedside
     hush();
-    if (AWAKE === "glow" || AWAKE === "ring") { AWAKE = null; resetBedside(); show("home"); }
+    if (AWAKE === "glow" || AWAKE === "ring") { AWAKE = null; KEPT.note = ""; resetBedside(); show("home"); }
     return;
   }
   if (AWAKE !== "glow" && AWAKE !== "ring") resetBedside();      // a new alarm: clear yesterday's report
@@ -824,17 +1046,20 @@ function alarmShow(a) {
   if (mode === "ring") {
     if (ringing !== `${a.id}:${a.date}`) { ringing = `${a.id}:${a.date}`; ringSince = Date.now(); }   // a new alarm starts soft
     $("ring").hidden = false; $("bedClock").hidden = true; $("bedSub").hidden = true;
+    if (!RING_FAILED) $("ringText").textContent = a.message || RISE;
+    wakeNote(a.note || keptNote());
     const level = ringSound((Date.now() - ringSince) / 1000);
     if (!(SONGS[a.sound] && alarmSong(a.sound, level)) && quietNow) playSound(a.sound, level * TONE_FULL);
   }
 }
 $("silence").addEventListener("click", async e => {
   e.stopPropagation();
-  let ok = false;
   hush();
-  try { ok = (await fetch("/api/alarm/silence", { method: "POST" })).ok; } catch (err) {}   // what's ringing now, nothing later
-  if (!ok) { $("ringText").textContent = "Couldn't silence. Tap again!"; return; }        // keep ringing: it's still on
+  const r = await post("/api/alarm/silence");                            // what's ringing now, nothing later
+  if (!r.ok) { RING_FAILED = true; $("ringText").textContent = "Couldn't silence. Tap again!"; return; }        // keep ringing: it's still on
   AWAKE = "silenced";
+  if (r.data.note) KEPT = { note: r.data.note, at: Date.now() };
+  wakeNote(keptNote());                                  // it stays until the kid leaves this screen
   $("ring").hidden = true; $("bedClock").hidden = false; $("bedSub").hidden = false;
   $("bedClock").textContent = now().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz.zone }).replace(/ [AP]M/, "");
   $("bedSub").textContent = "GOOD MORNING · TAP FOR COMMAND CENTER";
@@ -853,7 +1078,7 @@ async function wakeNews() {
   if (n.length) post("/api/news/seen", { ids: n.map(x => x.id) });   // only what was shown; the rest waits
 }
 $("bedside").addEventListener("click", () => {        // after the alarm, a tap anywhere goes back to Command Center
-  if (AWAKE === "silenced") { AWAKE = null; resetBedside(); show("home"); loadProgress(); }
+  if (AWAKE === "silenced") { AWAKE = null; KEPT.note = ""; resetBedside(); show("home"); loadProgress(); }
 });
 /* Chromium only plays sound after someone has touched the page. The first touch unlocks it for the alarm.
    The Pi's kiosk must also start Chromium with --autoplay-policy=no-user-gesture-required, so a screen nobody
@@ -883,13 +1108,20 @@ function starsFor(n) {
   const m = PROG && PROG.missions.find(x => x.mission === n);
   return m ? `<span class="stars" role="img" aria-label="${m.stars} of 3 stars">${m.levels.map(l => star(l.star)).join("")}</span>` : "";
 }
+/* The step the kid is on. Level 1's are done by tapping something on the screen, so that thing gets a "YOUR MISSION"
+   tag. Later ones are done at a window and then logged, so they get a button that opens what to do and "Log it". */
+const panelOf = t => t.panel === "skyList" ? "skyListPanel" : t.panel;
+function nextTask(m) {
+  const out = t => { const el = panelOf(t) && $(panelOf(t)); return !!el && el.hidden; };       // not on the screen yet
+  const lv = currentLevel(m);
+  return lv && !lv.star && lv.tasks.find(t => !t.done && !out(t)) || null;
+}
 function spotlight() {
   for (const el of document.querySelectorAll(".spot")) el.classList.remove("spot");
   const m = mission(); if (!m) return;
-  const where = x => x.panel === "skyList" ? "skyListPanel" : x.panel;
-  const out = x => { const el = where(x) && $(where(x)); return !!el && el.hidden; };       // not on the screen yet
-  const lv = currentLevel(m), t = lv && !lv.star && lv.tasks.find(x => !x.done && !out(x));
-  const id = t && where(t);
+  const t = nextTask(m), id = t && !t.form && panelOf(t);
+  $("missionBtn").hidden = !(t && t.form && REVEAL.more);
+  if (t && t.form) paint($("missionBtn"), `<span>YOUR MISSION</span><b>${esc(t.text.split(/[.:]/)[0])}</b>${t.progress && t.progress[1] > 1 ? `<span>${t.progress[0]} OF ${t.progress[1]}</span>` : ""}<span aria-hidden="true">▶</span>`);
   if (id && $(id)) {
     $(id).classList.add("spot");
     if (!REVEAL.more && $("sky").contains($(id))) $("feature").classList.add("spot");        // at first, show the way there
@@ -919,8 +1151,10 @@ function drawReminder() {
 }
 function cheer(earned) {
   if (!earned || !earned.length) return;
+  if (CHEER_WAITS) { WAITING.push(...earned); return; }
   cheer.lines = [...new Set([...($("cheer").hidden ? [] : cheer.lines || []), ...earned])];     // a second one joins the first
   $("cheer").innerHTML = star(true) + cheer.lines.map(x => `<div>${esc(x)}</div>`).join("");
+  cheer.at = Date.now();
   $("cheer").hidden = false;
   if (!quiet()) { tone(.08, 784, .25); setTimeout(() => tone(.08, 1047, .4), 260); }   // silent at night
   clearTimeout(cheer.t); cheer.t = setTimeout(() => { $("cheer").hidden = true; }, 5000);
@@ -946,6 +1180,7 @@ function drawLevels() {
   const l = m.levels[LV_TAB - 1];
   if (!l.open) { $("lvBody").innerHTML = `<div class="locked-note">Earn level ${l.level - 1}'s star to open this one.</div>`; return; }
   const note = l.level === 1 ? "All three on build day. Command Center checks each one." : "Any two earn the star. The third stays open, for when the sky cooperates.";
+  const next = nextTask(m);
   $("lvBody").innerHTML = `<p class="lv-note">${note}</p>` + l.tasks.map(t => {
     const meta = [EVIDENCE[t.evidence], t.progress && `${t.progress[0]} OF ${t.progress[1]}`, t.marked && "MARKED DONE BY A GROWN-UP"].filter(Boolean).join(" · ");
     const acts = [];
@@ -953,7 +1188,7 @@ function drawLevels() {
     if (!t.done && !t.form && t.panel) acts.push(`<button type="button" class="t-act" data-goto="${t.panel}">Show me</button>`);
     if (t.form === "plan" && !t.done) acts.push(`<button type="button" class="t-act alt" data-form="station" data-task="${t.id}">Log it</button>`);
     if (t.why && !t.why.answered) acts.push(`<button type="button" class="t-act alt" data-form="why" data-task="${t.id}">Why?</button>`);
-    return `<div class="task${t.done ? " done" : ""}" data-id="${t.id}"><span class="tick" role="img" aria-label="${t.done ? "Done" : "Not done yet"}">${t.done ? "✓" : ""}</span>
+    return `<div class="task${t.done ? " done" : t === next ? " next" : ""}" data-id="${t.id}"><span class="tick" role="img" aria-label="${t.done ? "Done" : "Not done yet"}">${t.done ? "✓" : ""}</span>
       <div><p>${esc(t.text)}</p><div class="t-meta">${esc(meta)}${t.chance ? ` · <span class="chance">${esc(t.chance.toUpperCase())}</span>` : ""}</div>${t.alt ? `<div class="t-alt">${esc(t.alt)}</div>` : ""}</div>
       <div class="t-acts">${acts.join("")}</div></div>`;
   }).join("");
@@ -1140,6 +1375,26 @@ $("guSetup").addEventListener("click", async () => {
   await openSetup(r.data); SETUP.current_pin = pin; KEYFOR = "zip"; drawSetup();
 });
 
+/* notes from a phone: shown at the next ring. Off until it's turned on here, behind the PIN. */
+let PHONE_ASK = 0;
+async function phoneDo(what) {
+  const ask = ++PHONE_ASK, r = await grownup({ do: what });
+  if (ask !== PHONE_ASK) return;                        // closed, or the grown-up has left: the code stays private
+  $("phMsg").textContent = r.ok ? "" : r.data.error || "Couldn't do that. Try again.";
+  if (r.ok) drawPhone(r.data.phone);
+  $("phone").hidden = false;
+}
+function drawPhone(p) {
+  const what = "Write a note after bedtime. It's on the screen when the alarm rings, once.";
+  $("phBody").innerHTML = !p.on ? `<div><p class="f-q">${what}</p><p class="ph-fine">This opens one page on your home Wi-Fi. A phone with the code can write the note and see when the alarm next rings. Nothing else on Command Center can be reached.</p><div class="tn-acts"><button type="button" class="save" data-phone="phone-on">Turn on</button></div></div>`
+    : `${p.qr ? `<div class="ph-qr" role="img" aria-label="Code to scan with your phone">${p.qr}</div>` : ""}<div>${p.qr ? `<p class="f-q">Scan this with your phone's camera, on the same Wi-Fi. Then bookmark the page.</p><p class="ph-fine">${what} If the bookmark stops working, scan again.</p>` : `<p class="f-q">Command Center isn't on Wi-Fi right now. Connect it, then open this again.</p>`}
+      <div class="tn-acts"><button type="button" class="opt" data-phone="phone-new">New code</button><button type="button" class="opt" data-phone="phone-off">Turn off</button></div><p class="ph-fine">A new code stops phones that have the old one.</p></div>`;
+}
+$("guPhone").addEventListener("click", () => phoneDo("phone"));
+$("phBody").addEventListener("click", e => { const b = e.target.closest("[data-phone]"); if (b) phoneDo(b.dataset.phone); });
+function closePhone() { PHONE_ASK++; $("phone").hidden = true; $("phBody").innerHTML = ""; }        // the code doesn't stay on the page
+$("phClose").addEventListener("click", closePhone);
+
 /* ---- turn the screen around: for a panel that ended up mounted the other way up ---- */
 function setFlip(on) { FLIP = !!on; try { localStorage.setItem("flip", FLIP ? "1" : "0"); } catch (e) {} fit(); }
 async function turnScreen() {
@@ -1161,7 +1416,7 @@ async function checkRelease() {
   } catch (e) {}                                     // restarting: look again in a minute
 }
 function onAlarmSaved() {}
-function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
+function refreshAll() { loadSky(); loadTonight(); loadGear(); alarmLoop(); loadProgress(); }
 (async () => {
   let configured = true;
   try {
@@ -1174,7 +1429,8 @@ function refreshAll() { loadSky(); loadGear(); alarmLoop(); loadProgress(); }
     ACTIVATION = s.activation || {}; applyReveal(s.reveal);
   } catch (e) {}
   drawTiles(1); tick(); setInterval(tick, 10000);
-  refreshAll(); setInterval(loadSky, 15 * 60000); setInterval(loadGear, 30 * 60000); 
+  refreshAll(); setInterval(loadSky, 15 * 60000); setInterval(loadTonight, 60000);
+  setInterval(() => { if (!$("window").hidden) lookAgain(); }, 60000); setInterval(loadGear, 30 * 60000); 
   setInterval(loadProgress, 60000); setInterval(checkRelease, 60000);
   if (!configured) return openSetup();                 // first start: a grown-up sets it up before anything else
   if (!REVEAL.awake) return openCode(true);

@@ -29,12 +29,13 @@
       <span class="feature-weather" id="featureWeather" hidden></span>
       <span class="feature-moon" id="featureMoon" aria-hidden="true"></span>
     </button>
+    <button class="tonight-strip" id="tonightBtn" type="button" data-open="tonight" hidden></button>
     <div class="tiles" id="tiles"></div>
     <button class="news" id="news" type="button" hidden></button>
   </section>
 
   <section id="sky" class="screen full" hidden>
-    <header class="bar"><button class="back" type="button" data-go="home">◀ Command Center</button><button class="bar-btn lv-btn" id="levelsBtn" type="button" data-open="levels">LEVELS</button></header>
+    <header class="bar"><button class="back" type="button" data-go="home">◀ Command Center</button><button class="mission-btn" id="missionBtn" type="button" data-open="levels" hidden></button><button class="bar-btn lv-btn" id="levelsBtn" type="button" data-open="levels">LEVELS</button></header>
     <h1 class="title"><svg class="ico"><use href="#i-moon"/></svg>Sky Command</h1>
     <div class="sky-main">
       <button class="panel apod" id="apod" type="button" aria-label="Open NASA picture of the day full screen"></button>
@@ -48,16 +49,30 @@
     <div class="pop" id="pop" hidden><div class="pop-bar"><span id="popTitle"></span><span id="popHint">TAP TO CLOSE</span><button type="button" class="pop-close" id="popClose" hidden>Close</button></div><div class="pop-body" id="popBody"></div></div>
   </section>
 
+  <!-- tonight's one thing: what to look for, when, and which way, on a dial turned the way the kid's window faces -->
+  <section id="tonight" class="screen" hidden>
+    <header class="bar"><button class="back" type="button" data-go="home">◀ Command Center</button><span id="tnBar">TONIGHT'S ONE THING</span></header>
+    <div class="tn-main"><div class="panel tn-dial" id="tnDial"></div><div class="tn-side" id="tnSide"></div></div>
+  </section>
+
+  <section id="window" class="screen" hidden>
+    <header class="bar"><button class="back" type="button" data-open="tonight">◀ Tonight</button><span>YOUR WINDOW</span></header>
+    <div class="tn-main"><div class="panel tn-dial" id="winDial"></div><div class="tn-side" id="winSide"></div></div>
+  </section>
+
   <section id="alarmset" class="screen" hidden>
     <header class="bar"><button class="back" type="button" id="alBack">◀ Command Center</button><span>ALARMS</span></header>
     <div class="al-main" id="alEdit">
       <!-- the time, on wheels: swipe up or down, or tap the number above or below -->
+      <div class="al-left">
       <div class="panel al-time" id="alTime">
         <div class="wheel" id="alHour" role="spinbutton" tabindex="0" aria-label="Hour"></div>
         <b class="al-colon" aria-hidden="true">:</b>
         <div class="wheel" id="alMin" role="spinbutton" tabindex="0" aria-label="Minutes"></div>
         <div class="wheel ampm" id="alAmpm" role="spinbutton" tabindex="0" aria-label="AM or PM"></div>
         <span class="al-hint" aria-hidden="true">SWIPE TO SET</span>
+      </div>
+      <button type="button" class="panel al-message" id="alMessage"><span class="list-title">MESSAGE WHEN IT RINGS</span><b id="alMessageSays"></b></button>
       </div>
       <div class="al-side">
         <div class="al-head">
@@ -116,6 +131,7 @@
   </section>
 
   <section id="bedside" class="screen" hidden>
+    <div class="wake-note" id="wakeNote" hidden><span>A NOTE FOR YOU</span><b id="wakeNoteSays"></b></div>
     <div class="bed-clock" id="bedClock">--:--</div>
     <div class="bed-sub" id="bedSub">ALARM 7:00</div>
     <div class="ring" id="ring" hidden><div class="ring-text" id="ringText">Rise and shine!</div><button id="silence" type="button">Silence alarm</button></div>
@@ -159,10 +175,11 @@
         <div class="panel"><span class="list-title">IDEAS MET SO FAR</span><ul class="list small" id="guIdeas"></ul></div>
         <div class="gu-btns">
           <button type="button" class="opt" id="guSetup">Change setup</button>
+          <button type="button" class="opt" id="guTurn">Turn screen around</button>
           <button type="button" class="opt" id="guExport">Save logbook to USB stick</button>
           <button type="button" class="opt" id="guRestore">Restore from USB stick</button>
           <button type="button" class="opt" id="guExplorer">New explorer</button>
-          <button type="button" class="opt" id="guTurn">Turn screen around</button>
+          <button type="button" class="opt" id="guPhone">Notes from your phone</button>
         </div>
         <span class="msg" id="guMsg" role="status"></span>
       </div>
@@ -174,6 +191,22 @@
       <div class="form-head"><b id="formTitle"></b><button type="button" class="back" id="formClose">Close</button></div>
       <div class="form-body" id="formBody"></div>
       <div class="form-foot"><span class="msg" id="formMsg" role="status"></span><button type="button" class="save" id="formSend">Log it</button></div>
+    </div>
+  </div>
+  <!-- typing on the touchscreen: letters for a wake-up message (a plugged-in keyboard works too) -->
+  <div class="overlay" id="typer" hidden role="dialog" aria-modal="true" aria-labelledby="tyTitle">
+    <div class="form-card ty-card">
+      <div class="form-head"><b id="tyTitle"></b><button type="button" class="back" id="tyCancel">Cancel</button></div>
+      <div class="ty-line"><output id="tyText" aria-live="polite"></output><span id="tyLeft"></span></div>
+      <div class="ty-keys" id="tyKeys"></div>
+    </div>
+  </div>
+  <!-- a grown-up's phone: the code to scan -->
+  <div class="overlay" id="phone" hidden role="dialog" aria-modal="true" aria-labelledby="phTitle">
+    <div class="form-card ph-card">
+      <div class="form-head"><b id="phTitle">Notes from your phone</b><button type="button" class="back" id="phClose">Close</button></div>
+      <div class="ph-body" id="phBody"></div>
+      <div class="form-foot"><span class="msg" id="phMsg" role="status"></span></div>
     </div>
   </div>
   <div class="remind" id="remind" hidden role="alert"></div>

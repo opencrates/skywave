@@ -16,7 +16,7 @@ from tests.test_setup import post
 CHI = ZoneInfo("America/Chicago")
 KC = Place(39.1, -94.6, "America/Chicago")
 NOW = datetime(2026, 12, 25, 9, tzinfo=CHI)
-NOTHING = {"awake": False, "moons": False, "alarm": False, "more": False}
+NOTHING = {"awake": False, "moons": False, "alarm": False, "tonight": False, "more": False}
 
 
 @pytest.fixture
@@ -41,7 +41,16 @@ def test_each_step_adds_the_next_thing(kit):
     assert seen(CODE, kit=kit) == {**NOTHING, "awake": True}
     assert seen(CODE, APOD, kit=kit) == {**NOTHING, "awake": True, "moons": True}
     assert seen(CODE, APOD, CALENDAR, kit=kit) == {**NOTHING, "awake": True, "moons": True, "alarm": True}
+    assert seen(CODE, APOD, CALENDAR, ("saw", {"what": "alarm-saved"}), kit=kit) == {**reveal.ALL, "more": False}
     assert seen(CODE, APOD, CALENDAR, star=True, kit=kit) == reveal.ALL
+
+
+def test_tonights_one_thing_waits_for_the_first_alarm(kit):
+    """Christmas night: the alarm is set but hasn't rung yet, so there's no star, and there is something to go and see."""
+    saved = ("saw", {"what": "alarm-saved"})
+    assert not seen(CODE, APOD, CALENDAR, kit=kit)["tonight"]
+    assert not seen(CODE, saved, alarm_on=True, kit=kit)["tonight"]             # not before the tour
+    assert seen(CODE, APOD, CALENDAR, ("mark", {"task": "m01-l1-alarm"}), kit=kit)["tonight"]
 
 
 def test_nothing_is_earned_before_the_code(kit):

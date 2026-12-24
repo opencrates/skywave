@@ -355,9 +355,9 @@ def book_pages(m, parts, all_missions) -> list[str]:
 <p>{e(lv['summary'])}</p><p class="date">Date I earned this star: ______________</p>
 <ul class="boxes">{''.join(f'<li>{e(t["text"])}</li>' for t in lv['tasks'])}</ul>
 <p class="small">{'All three on build day.' if lv['level'] == 1 else 'Any two earn the star.'} Color in the star when Command Center lights it up.</p></div>""")
-    rows = "".join("<tr><td></td><td></td><td></td><td class='pts'>ground · low · half · high · up</td></tr>" for _ in range(9))
+    rows = "".join("<tr><td></td><td></td><td></td><td></td><td class='pts'>ground · low · half · high · up</td></tr>" for _ in range(9))
     notes = f"""<h2>Field notes</h2><p class="small">Take this outside. Write down when you looked, then log it on Command Center tonight or tomorrow morning. The sun sets in the west.</p>
-<table><thead><tr><th>Date</th><th>Time</th><th>What I saw</th><th>How high (circle)</th></tr></thead><tbody>{rows}</tbody></table>"""
+<table><thead><tr><th>Date</th><th>Time</th><th>What I saw</th><th>Facing</th><th>How high (circle)</th></tr></thead><tbody>{rows}</tbody></table>"""
     pages += [notes, notes]
     if n == 1:
         # Mission 1's inside back cover collects every mission's patch; its own is printed there, to color in

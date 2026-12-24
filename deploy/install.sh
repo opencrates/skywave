@@ -133,6 +133,9 @@ if [ "$APT" -eq 1 ]; then
     # bluez and libspa-0.2-bluetooth are what lets PipeWire play through a Bluetooth speaker; wireplumber has wpctl
     apt-get install -y --no-install-recommends chromium python3 python3-venv ca-certificates curl openssh-client bluez libspa-0.2-bluetooth wireplumber rfkill
   fi
+  # emoji in a note from a grown-up's phone. Nice to have: with no internet the install goes on without it
+  dpkg -s fonts-noto-color-emoji >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends fonts-noto-color-emoji \
+    || note "No emoji font yet (is the internet on?): emoji in wake-up notes will show as boxes until this is run again"
 fi
 command -v chromium >/dev/null 2>&1 || [ "$KIOSK" -eq 0 ] || die "chromium is not installed (is the internet on?)."
 
@@ -146,13 +149,13 @@ if [ "$(cat "$REL/.complete" 2>/dev/null || true)" != "$BUNDLE_HASH" ]; then   #
   python3 -P -m venv "$REL/venv"
   WHEELS=("$BUNDLE"/wheels/*.whl)
   if [ "${#WHEELS[@]}" -gt 0 ]; then
-    "$REL/venv/bin/pip" install --quiet --no-index --find-links "$BUNDLE/wheels" pyyaml skyfield \
+    "$REL/venv/bin/pip" install --quiet --no-index --find-links "$BUNDLE/wheels" pyyaml skyfield segno \
       || die "the bundled Python packages do not fit this Pi's Python ($(python3 --version)). Tell the maintainer."
   else
     note "no wheels in the bundle; fetching Python packages from the internet"
-    "$REL/venv/bin/pip" install --quiet pyyaml skyfield
+    "$REL/venv/bin/pip" install --quiet pyyaml skyfield segno
   fi
-  "$REL/venv/bin/python" -P -c "import yaml, skyfield" || die "the Python environment is broken"
+  "$REL/venv/bin/python" -P -c "import yaml, skyfield, segno" || die "the Python environment is broken"
   printf '%s\n' "$BUNDLE_HASH" > "$REL/.complete"
 fi
 PREV=""                                         # the release that works now, if there is one (readlink -f would invent a path)

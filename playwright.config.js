@@ -24,7 +24,7 @@ module.exports = defineConfig({
     {
       command: `uv run --locked python -m skywave_center.server`,
       cwd: "apps/center",
-      env: { ...DEMO_ENV, SKYWAVE_PORT: String(CENTER) },
+      env: { ...DEMO_ENV, SKYWAVE_PORT: String(CENTER), SKYWAVE_PHONE_PORT: "8098" },
       url: `http://localhost:${CENTER}/api/status`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
@@ -32,7 +32,7 @@ module.exports = defineConfig({
     {
       command: `uv run --locked python -m skywave_center.server`,
       cwd: "apps/center",
-      env: { ...DEMO_ENV, SKYWAVE_PORT: String(PLAY) },
+      env: { ...DEMO_ENV, SKYWAVE_PORT: String(PLAY), SKYWAVE_PHONE_PORT: "8099" },
       url: `http://localhost:${PLAY}/api/status`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

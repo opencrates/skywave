@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wake-up note</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #06101E; color: #D8EEFF; font: 18px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 20px; display: grid; gap: 16px; }
+  h1 { font-size: 28px; line-height: 1.15; margin: 0; color: #FFF; }
+  p { margin: 0; }
+  label { font-weight: 700; }
+  textarea { width: 100%; min-height: 130px; font: inherit; font-size: 20px; color: #FFF; background: #0C1C30; border: 2px solid #3B5374; border-radius: 14px; padding: 14px; resize: vertical; }
+  textarea:focus-visible, button:focus-visible { outline: 3px solid #3FE0C5; outline-offset: 2px; }
+  .row { display: flex; gap: 12px; }
+  button { font: inherit; font-weight: 800; min-height: 52px; padding: 0 26px; border-radius: 999px; border: 0; background: #FFC23C; color: #10213A; }
+  button.quiet { background: none; border: 2px solid #3B5374; color: #D8EEFF; }
+  button:disabled { opacity: .5; }
+  #count { color: #9FC4E4; font-size: 16px; }
+  #say { min-height: 1.5em; font-weight: 700; color: #3FE0C5; }
+  #say.bad { color: #FF8A8A; }
+</style>
+</head>
+<body>
+<main>
+  <h1>A note for the morning</h1>
+  <p id="when">Connecting to Command Center…</p>
+  <div id="form" hidden>
+    <label for="note">Your note</label>
+    <textarea id="note" autocapitalize="sentences"></textarea>
+    <p id="count"></p>
+    <div class="row"><button type="button" id="send">Leave note</button><button type="button" class="quiet" id="clear" hidden>Take it back</button></div>
+  </div>
+  <p id="say" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let max = 160;
+/* The code from the QR is after the # in the address, so it's in the bookmark but never in a request's address. */
+async function ask(note) {
+  const how = { headers: { "X-Skywave-Key": location.hash.slice(1) }, cache: "no-store" };
+  if (note !== undefined) Object.assign(how, { method: "POST", body: JSON.stringify({ note }) });
+  try {
+    const r = await fetch("/api/note", how), d = await r.json();
+    return r.ok ? d : { error: d.error || "That didn't work. Try again." };
+  } catch (e) { return { error: "Can't reach Command Center. Is this phone on your home Wi-Fi?" }; }
+}
+function say(words, bad) { $("say").textContent = words; $("say").className = bad ? "bad" : ""; }
+function count() { const n = [...$("note").value].length; $("count").textContent = `${n} of ${max}`; $("send").disabled = !$("note").value.trim() || n > max; }
+function show(d) {
+  max = d.max; $("form").hidden = false; $("clear").hidden = !d.note;
+  $("when").textContent = d.next ? `It shows once, when the alarm rings: ${d.next}.` : "No alarm is set. The note will wait until one rings.";
+  count();
+}
+async function load() {
+  const d = await ask();
+  if (d.error) { $("when").textContent = ""; return say(d.error, true); }
+  $("note").value = d.note; show(d); if (d.note) say("This note is waiting.");
+}
+async function save(text, done) {
+  $("send").disabled = $("clear").disabled = true;
+  const d = await ask(text);
+  $("clear").disabled = false;
+  if (d.error) { count(); return say(d.error, true); }
+  $("note").value = d.note; show(d); say(done);
+}
+$("note").addEventListener("input", () => { count(); say(""); });
+$("send").addEventListener("click", () => save($("note").value, "Done. It's waiting for the alarm."));
+$("clear").addEventListener("click", () => save("", "Taken back. No note is waiting."));
+load();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 // The Command Center touchscreen, end to end: real server in demo mode (frozen at 6:30 PM on Sat 28 Nov 2026
 // in Kansas City, recorded feeds), real Chromium at the Touch Display 2's 1280x720.
+const { default: AxeBuilder } = require("@axe-core/playwright");
 const { test, expect } = require("@playwright/test");
 
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -135,15 +136,133 @@ test.describe("Sky Command", () => {
     await expect(moons.nth(2)).toContainText(/Today · \d+%/);
   });
 
-  test("tapping the picture opens it full screen; a tap closes it", async ({ page }) => {
+  test("tapping the picture opens it full screen; Close closes it", async ({ page }) => {
     await page.goto("/#sky");
     await expect(page.locator("#apod b")).not.toBeEmpty();
     await page.locator("#apod").click();
     await expect(page.locator("#pop")).toBeVisible();
     await expect(page.locator("#popTitle")).toHaveText("NASA PICTURE OF THE DAY");
     await expect(page.locator("#popBody")).toContainText(/Credit: |From NASA's Astronomy Picture of the Day\./);
-    await page.locator("#pop").click();
+    await page.locator("#popClose").click();
     await expect(page.locator("#pop")).toBeHidden();
+  });
+
+  /* The picture up close, with real touches. A wide test picture (3:1) with a red dot a quarter of the way in, so
+     "zooms in where you tapped" can be checked by where the dot ends up. */
+  const DOT = `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="600"><rect width="1800" height="600" fill="#123"/><circle cx="450" cy="300" r="12" fill="red"/></svg>`;
+  async function picture(page) {
+    await page.route("https://*.nasa.gov/**", r => r.fulfill({ contentType: "image/svg+xml", body: DOT }));
+    await page.goto("/#sky");
+    await expect(page.locator("#apod b")).toHaveText(/Apollo/);
+    await page.locator("#apod").click();
+    const img = page.locator(".zoom img");
+    await expect.poll(() => img.evaluate(i => i.naturalWidth)).toBe(1800);
+    await page.waitForTimeout(350);                                        // the pop-up's own opening animation
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, ...pts) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    return {
+      tap: async (x, y) => { await send("touchStart", [x, y]); await send("touchEnd"); },
+      drag: async (a, b) => { await send("touchStart", a); for (let i = 1; i <= 5; i++) await send("touchMove", [a[0] + (b[0] - a[0]) * i / 5, a[1] + (b[1] - a[1]) * i / 5]); await send("touchEnd"); },
+      pinch: async (a, b, a2, b2) => {
+        await send("touchStart", a); await send("touchStart", a, b);
+        const go = (p, q, i) => [p[0] + (q[0] - p[0]) * i / 8, p[1] + (q[1] - p[1]) * i / 8];
+        for (let i = 1; i <= 8; i++) await send("touchMove", go(a, a2, i), go(b, b2, i));
+        await send("touchEnd");
+      },
+      settled: () => page.waitForTimeout(350),                             // the glide of a tap
+      // where a spot of the picture (fractions of its size) is on the stage, and how much bigger it is than when opened
+      spot: (fx, fy) => page.evaluate(([fx, fy]) => {
+        const i = document.querySelector(".zoom img"), m = new DOMMatrix(getComputedStyle(i).transform), w = i.offsetWidth, h = i.offsetHeight;
+        const fit = Math.min(w / i.naturalWidth, h / i.naturalHeight), px = (fx - .5) * i.naturalWidth * fit, py = (fy - .5) * i.naturalHeight * fit;
+        const r = document.querySelector(".zoom").getBoundingClientRect(), c = toStage(r.left + r.width / 2, r.top + r.height / 2);
+        const s = { x: c.x + m.e + px * m.a, y: c.y + m.f + py * m.d };
+        return { ...s, k: m.a, sx: FIT.rot === 90 ? FIT.tx - s.y * FIT.s : FIT.tx + s.x * FIT.s, sy: FIT.rot === 90 ? FIT.ty + s.x * FIT.s : FIT.ty + s.y * FIT.s };
+      }, [fx, fy]),
+    };
+  }
+  const near = (a, b, by = 3) => { expect(Math.abs(a.sx - b.sx), `x ${a.sx} ${b.sx}`).toBeLessThan(by); expect(Math.abs(a.sy - b.sy), `y ${a.sy} ${b.sy}`).toBeLessThan(by); };
+
+  for (const [panel, size] of [["a wide panel", { width: 1280, height: 720 }], ["a tall panel, turned", { width: 720, height: 1280 }]])
+  test.describe(`NASA's picture up close, on ${panel}`, () => {
+    test.use({ viewport: size, hasTouch: true });
+
+    test("a tap zooms in on that spot, a drag looks around, a double tap zooms out", async ({ page }) => {
+      const t = await picture(page), hint = page.locator("#popHint"), dot = await t.spot(.25, .5);
+      await expect(hint).toHaveText("TAP OR PINCH TO ZOOM IN");
+      expect(dot.k).toBe(1);
+      await t.tap(dot.sx, dot.sy); await t.settled();
+      const zoomed = await t.spot(.25, .5);
+      expect(zoomed.k).toBeCloseTo(2.5); near(zoomed, dot);                  // the dot stays under the finger
+      await expect(hint).toHaveText("DRAG TO LOOK AROUND · DOUBLE-TAP TO ZOOM OUT");
+      await expect(page.locator("#popBody .cap")).toBeHidden();
+
+      await t.drag([dot.sx, dot.sy], [dot.sx + 40, dot.sy + 30]);
+      const moved = await t.spot(.25, .5);
+      near(moved, { sx: zoomed.sx + 40, sy: zoomed.sy + 30 });               // it follows the finger
+      expect(moved.k).toBeCloseTo(2.5);
+      await page.waitForTimeout(600);
+      await t.tap(dot.sx, dot.sy); await page.waitForTimeout(700);
+      expect((await t.spot(.25, .5)).k).toBeCloseTo(2.5);                    // one tap alone does nothing: no accidents
+      await t.tap(dot.sx, dot.sy); await t.tap(size.width - dot.sx, size.height - dot.sy); await t.settled();
+      expect((await t.spot(.25, .5)).k).toBeCloseTo(2.5);                    // two different spots aren't a double tap
+      await page.waitForTimeout(600);
+      await t.tap(dot.sx, dot.sy); await t.tap(dot.sx, dot.sy); await t.settled();
+      const back = await t.spot(.25, .5);
+      expect(back.k).toBe(1); near(back, dot);
+      await expect(hint).toHaveText("TAP OR PINCH TO ZOOM IN");
+      await expect(page.locator("#popBody .cap")).toBeVisible();
+      await expect(page.locator("#pop")).toBeVisible();                      // none of it closed the picture
+    });
+
+    test("a pinch zooms in and out", async ({ page }) => {
+      const t = await picture(page), { sx: cx, sy: cy } = await t.spot(.5, .5);
+      await t.pinch([cx - 40, cy], [cx + 40, cy], [cx - 120, cy], [cx + 120, cy]);
+      const zoomed = await t.spot(.5, .5);
+      expect(zoomed.k).toBeCloseTo(3, 0); near(zoomed, { sx: cx, sy: cy });
+      await t.pinch([cx - 20, cy], [cx + 20, cy], [cx - 300, cy], [cx + 300, cy]);
+      expect((await t.spot(.5, .5)).k).toBe(6);                              // as far as it goes
+      await t.pinch([cx - 200, cy], [cx + 200, cy], [cx - 37, cy], [cx + 37, cy]);
+      expect((await t.spot(.5, .5)).k).toBe(1);                              // nearly all the way back counts
+      await t.pinch([cx - 40, cy], [cx + 40, cy], [cx - 120, cy], [cx + 120, cy]);
+      await t.pinch([cx - 200, cy], [cx + 200, cy], [cx - 10, cy], [cx + 10, cy]);
+      expect((await t.spot(.5, .5)).k).toBe(1);
+      await expect(page.locator("#popHint")).toHaveText("TAP OR PINCH TO ZOOM IN");
+    });
+  });
+
+  test.describe("NASA's picture up close, the edges", () => {
+    test.use({ hasTouch: true });
+
+    test("a double tap also zooms in, and the picture can't be dragged off the screen", async ({ page }) => {
+      const t = await picture(page);
+      await t.tap(640, 380); await t.tap(640, 380); await t.settled();
+      expect((await t.spot(.5, .5)).k).toBeCloseTo(2.5);                     // a double-tapper isn't zoomed straight back out
+      for (let i = 0; i < 5; i++) await t.drag([200, 380], [1100, 380]);
+      const box = await page.locator(".zoom").boundingBox(), left = await t.spot(0, .5);
+      expect(Math.abs(left.sx - box.x)).toBeLessThan(2);                     // its left edge stops at the frame's
+    });
+
+    test("a mouse and a keyboard work too, and the next picture starts zoomed out", async ({ page }) => {
+      const t = await picture(page);
+      await page.mouse.move(640, 380); await page.mouse.wheel(0, -400);
+      await expect.poll(async () => (await t.spot(.5, .5)).k).toBeGreaterThan(1.5);
+      await page.mouse.wheel(0, -400);
+      await expect.poll(async () => (await t.spot(.5, .5)).k).toBeGreaterThan(4);
+      await page.mouse.wheel(0, 2000);
+      await expect.poll(async () => (await t.spot(.5, .5)).k).toBe(1);
+      const zoom = page.locator(".zoom");
+      await zoom.focus(); await page.keyboard.press("Enter"); await t.settled();
+      const before = await t.spot(.5, .5); expect(before.k).toBeCloseTo(2.5);
+      await expect(zoom).toHaveAttribute("aria-label", /Zoom out$/);
+      await page.keyboard.press("ArrowRight"); await t.settled();
+      expect((await t.spot(.5, .5)).x).toBeCloseTo(before.x - 120, 0);
+      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      expect(axe.violations.map(v => v.id)).toEqual([]);
+      await page.locator("#popClose").click(); await page.locator("#apod").click();
+      expect((await t.spot(.5, .5)).k).toBe(1);
+      await expect(page.locator("#popHint")).toHaveText("TAP OR PINCH TO ZOOM IN");
+      await expect(zoom).toHaveAttribute("aria-label", /Zoom in$/);
+    });
   });
 
   test("tapping the moons opens a five-week calendar", async ({ page }) => {

@@ -12,7 +12,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import feeds, progress, reveal, setup
+from . import feeds, phone, progress, reveal, setup
 from .missions import MANIFESTS, m01_levels
 from .missions.m01_sky import place
 
@@ -29,6 +29,22 @@ def export_order(f: Path) -> tuple[str, int]:
 
 _state: dict = {"log": None, "kit": None, "online": set(), "cache": {}, "guard": None}
 _lock = threading.Lock()
+_phone: dict = {"notes": None, "door": None, "next": lambda: None}      # server.py says when the alarm next rings
+
+
+def notes() -> phone.Notes:
+    with _lock:
+        if _phone["notes"] is None:
+            _phone["notes"] = phone.Notes(None if feeds.demo() else progress.DATA_DIR / "phone.json")
+        return _phone["notes"]
+
+
+def door() -> phone.Door:
+    mine = notes()
+    with _lock:
+        if _phone["door"] is None:                          # a demo answers only on the computer it runs on
+            _phone["door"] = phone.Door(mine, lambda: _phone["next"](), everyone=not feeds.demo())
+        return _phone["door"]
 
 
 def log() -> progress.Log:
@@ -61,6 +77,10 @@ def reset() -> None:
     """Demo and tests: forget everything (the log is in memory in demo mode)."""
     with _lock:
         _state.update(log=None, online=set(), cache={}, guard=None)
+        old = _phone["door"]
+        _phone.update(notes=None, door=None)
+    if old:
+        old.close()
 
 
 def unlocked() -> list[int]:
@@ -204,13 +224,20 @@ def summary(s, now: datetime) -> dict:
             "explorers": 1 + sum(e["kind"] == "explorer" for e in events), "sticks": [p.name for p in sticks()]}
 
 
-def grownup(s, now: datetime, body) -> tuple[int, dict]:
+def refused(s, body) -> tuple[int, dict] | None:
+    """Why this isn't a grown-up asking, or None if it is."""
     if not isinstance(body, dict):
         return 400, {"error": "Send JSON."}
     if not s.pin:                                           # set up before PINs existed, or the PIN was lost
         return 409, {"error": "There's no grown-up PIN yet. Choose one in setup.", "setup": True}
     if not guard().check(s.pin, body.get("pin"), wall()):
         return 403, {"error": guard().refused(wall())}
+    return None
+
+
+def grownup(s, now: datetime, body) -> tuple[int, dict]:
+    if no := refused(s, body):
+        return no
     do = body.get("do")
     if do == "summary":
         return 200, summary(s, now)

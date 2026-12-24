@@ -216,7 +216,7 @@ def test_an_alarm_that_never_rings_again_doesnt_hide_the_next():
 
 
 def test_with_no_alarms_the_whole_answer():
-    assert alarm.combined([], at(*MON, 7, 0), TZ) == {"alarm": None, "next": None, "glow_minutes": 0, "sound": "chimes",
+    assert alarm.combined([], at(*MON, 7, 0), TZ) == {"alarm": None, "next": None, "glow_minutes": 0, "sound": "chimes", "message": "",
                                                      "date": None, "id": None, "mode": "night", "progress": 0.0, "slots": [],
                                                      "wakes": None}
 

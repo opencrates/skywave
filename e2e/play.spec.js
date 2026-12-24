@@ -225,7 +225,7 @@ test("level 1 on build day: the tour, an alarm that rings and is silenced, and a
   await expect(page.locator("#apod b")).not.toBeEmpty();
   await expect(page.locator("#apod b")).not.toHaveText("Today's picture hasn't arrived yet");
   await page.locator("#apod").click();
-  await page.locator("#pop").click();
+  await page.locator("#popClose").click();
   await page.locator("#moonRow").click();
   await expect(page.locator(".cal .d")).toHaveCount(35);
   await page.locator("#popClose").click();
@@ -257,7 +257,12 @@ test("levels: level 2 opens after level 1, with next chances, and a locked level
   await page.locator("[data-tab='3']").click();
   await expect(page.locator(".locked-note")).toBeVisible();
   await open(page, "sky");
-  await expect(page.locator("#moonRow")).toHaveClass(/spot/);                     // the spotlight moved on
+  await expect(page.locator(".spot")).toHaveCount(0);                            // this step is done at a window, not by tapping a panel
+  await expect(page.locator("#missionBtn")).toContainText("Moonspotting");
+  await page.evaluate(() => show("sky"));
+  await page.locator("#missionBtn").click();                                       // so its button opens what to do
+  await expect(page.locator(".task.next")).toHaveAttribute("data-id", "m01-l2-moon");
+  await expect(page.locator(".task.next")).toContainText("find the moon from a window");
 });
 
 test("Moonspotting: when you looked, how you pointed, checked against the real sky", async ({ page, request }) => {
@@ -420,8 +425,22 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
   const pin = async () => { for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click(); await page.locator("[data-gk=ok]").click(); };
 
   await open(page); await expect(page.locator("#featureBig")).toHaveText(/Moon/); await look("home");
+  for (const facing of ["", "SE"]) {
+    await request.post("/api/window", { data: { facing } });
+    await open(page); await expect(page.locator("#tonightBtn")).toBeVisible(); await look(`home, window ${facing}`);
+    await page.locator("#tonightBtn").click(); await expect(page.locator("#tnSide h1")).toBeVisible(); await look(`tonight, window ${facing}`);
+    await page.locator("#tnSide [data-open=window]").click(); await expect(page.locator("#winSide h1")).toBeVisible(); await look(`window ${facing}`);
+  }
+  await page.route("**/api/window", r => r.fulfill({ json: { facing: "SE", guide: { name: "Sun", azimuth: 225, direction: "SW", word: "south-west" } } }));
+  await open(page, "window"); await expect(page.locator("#winSide .tn-seen")).toBeVisible(); await look("window by the Sun");
+  await page.locator("[data-seen=no]").click(); await look("window, can't see the Sun"); await page.unroute("**/api/window");
+  await page.route("**/api/tonight", r => r.fulfill({ json: { facing: "SE", thing: { name: "Meteors", kind: "meteors", title: "Watch the full moon come up", look_for: "Any dark part of the sky will do. Give your eyes 10 minutes to get used to the dark.",
+    tomorrow: true, start: "2026-11-29T18:00-06:00", until: "2026-11-29T21:00-06:00", now: false, clouds: true, direction: "NW", word: "north-west", window: { side: "behind", visible: false, say: "on the other side of your home" } } } }));
+  await open(page); await expect(page.locator("#tonightBtn")).toContainText("full moon"); await look("home, the longest strip");
+  await page.locator("#tonightBtn").click(); await look("tonight, the longest"); await page.unroute("**/api/tonight");
+
   await open(page, "sky"); await expect(page.locator("#moonItems .moon-day")).toHaveCount(5); await look("Sky Command");
-  await page.locator("#apod").click(); await look("NASA picture"); await page.locator("#pop").click();
+  await page.locator("#apod").click(); await look("NASA picture"); await page.locator("#popClose").click();
   await page.locator("#moonRow").click(); await expect(page.locator(".cal .d")).toHaveCount(35); await look("sky calendar");
   await page.locator(".cal .d").nth(29).click(); await look("a day on the calendar"); await page.locator("#popClose").click();
 
@@ -429,6 +448,7 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
     await request.post("/api/alarm/settings", { data: { enabled: true, time, days: ["mon"], glow_minutes: 30 } });
     await open(page); await page.locator("#alarmBtn").click(); await expect(page.locator("#alarmset")).toBeVisible();
     await look(`alarm at ${time}`);
+    await page.locator("#alMessage").click(); await page.keyboard.type("Wake up! ".repeat(7)); await look("typing"); await page.locator("[data-ty=done]").click(); await look("a long message");
   }
 
   await request.post("/api/alarm/settings", { data: { alarms: [1, 2, 3, 4, 5].map(i => ({ time: `${9 + i}:55`.padStart(5, "0"), days: ["mon", "wed", "thu", "sat"], enabled: i % 2 === 0, glow_minutes: 30, sound: "morse" })) } });
@@ -450,6 +470,10 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
   await open(page, "logbook"); await expect(page.locator("#lbRings .lb-ring")).toHaveCount(3); await look("logbook");
   await page.locator("#logbook [data-open=grownup]").click(); await look("grown-up PIN");
   await pin(); await expect(page.locator("#guMain")).toBeVisible(); await look("grown-ups");
+  await request.post("/api/grownup", { data: { pin: "1234", do: "phone-off" } });
+  await page.locator("#guPhone").click(); await expect(page.locator("[data-phone=phone-on]")).toBeVisible(); await look("phone notes off");
+  await page.locator("[data-phone=phone-on]").click(); await expect(page.locator(".ph-qr")).toBeVisible(); await look("phone notes on");
+  await page.locator("[data-phone=phone-off]").click(); await expect(page.locator("[data-phone=phone-on]")).toBeVisible(); await page.locator("#phClose").click();
   await page.locator("#guSetup").click(); await expect(page.locator("#setup")).toBeVisible(); await look("setup");
 
   await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:35", days: ["sat"], glow_minutes: 10 } });
@@ -549,15 +573,23 @@ test("a new kid starts with just the code pad, and each step of Mission 1 adds o
   await expect(page.locator("#apod")).toHaveClass(/spot/);
   await tidy(page, "Sky Command, first visit");
 
-  await page.locator("#apod").click(); await page.locator("#pop").click();
+  let told = page.waitForResponse("**/api/progress");
+  await page.locator("#apod").click(); await told;
+  await expect(page.locator("#moonRow")).toHaveClass(/fresh/);                   // earned, but nothing covers the picture
+  await expect(page.locator("#cheer")).toBeHidden();
+  await page.locator("#popClose").click();
   await expect(page.locator("#moonRow")).toBeVisible();
   await expect(page.locator("#moonRow")).toHaveClass(/fresh/);
-  await expect(page.locator("#cheer")).toContainText("New: the moon calendar");
+  await expect(page.locator("#cheer:visible")).toContainText("New: the moon calendar");
   await hidden("#skyStats", "#levelsBtn");
 
-  await page.locator("#moonRow").click();
+  told = page.waitForResponse("**/api/progress");
+  await page.locator("#moonRow").click({ position: { x: 20, y: 20 } }); await told;      // straight on, with that card still up
   await expect(page.locator(".cal .d")).toHaveCount(35);
-  await page.locator("#popClose").click();
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);                  // earned, but nothing covers the calendar
+  expect(await page.locator("#cheer").isVisible()).toBe(false);
+  await page.locator("#popClose").click();                                       // closed without looking around: told now
+  await expect(page.locator("#cheer:visible")).toContainText("New: your alarm clock");
   await expect(page.locator("#moonRow")).not.toHaveClass(/fresh/);               // tapped: it stops glowing
   await page.locator("#sky .back").click();
   await expect(page.locator("#alarmBtn")).toBeVisible();
@@ -576,6 +608,135 @@ test("a new kid starts with just the code pad, and each step of Mission 1 adds o
   for (const id of ["#skyStats", "#skyListPanel", "#levelsBtn", "#moonRow"]) await expect(page.locator(id), id).toBeVisible();
   await expect(page.locator("#moonNow svg")).toBeVisible();                        // the big moon stays, spilling over its panel
   await tidy(page, "Sky Command, everything unlocked");
+});
+
+test("the calendar's good news waits until a few days have been looked at", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await request.post("/api/saw", { data: { what: "apod" } });
+  await page.clock.install();
+  await open(page, "sky");
+  const told = page.waitForResponse("**/api/progress"), cheer = page.locator("#cheer"), day = n => page.locator(".cal .d").nth(n);
+  await page.locator("#moonRow").click(); await told;
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);
+  await page.clock.runFor(20000);
+  await expect(cheer).toBeHidden();                                              // just looking at it: never interrupted
+  await day(10).click(); await day(11).click(); await day(11).click(); await day(10).click();
+  await page.clock.runFor(20000);
+  await expect(cheer).toBeHidden();                                              // two days, however often they're tapped
+  await day(12).click(); await page.clock.runFor(2500);
+  await day(13).click(); await page.clock.runFor(2500);
+  await expect(cheer).toBeHidden();                                              // still tapping: not yet
+  await page.clock.runFor(1000);
+  await expect(cheer).toBeVisible();
+  await expect(cheer).toContainText("New: your alarm clock");
+  await expect(page.locator("#pop")).toBeVisible();                              // the calendar stays open behind it
+  await cheer.click(); await expect(cheer).toBeHidden();
+  await day(14).click(); await page.locator("#popClose").click();
+  await expect(page.locator("#pop")).toBeHidden();
+  expect(await cheer.isVisible()).toBe(false);                                   // told once, not again on closing
+});
+
+test("the calendar's good news waits for a slow answer too", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await request.post("/api/saw", { data: { what: "apod" } });
+  await page.clock.install();
+  await open(page, "sky");
+  let answer; const slow = new Promise(r => { answer = r; });
+  await page.route("**/api/saw", async r => { await slow; await r.continue(); });
+  const cheer = page.locator("#cheer"), day = n => page.locator(".cal .d").nth(n);
+  await page.locator("#moonRow").click();
+  for (const n of [10, 11, 12]) await day(n).click();
+  await page.clock.runFor(4000);                                                 // paused, but nothing to tell yet
+  await day(13).click();
+  const told = page.waitForResponse("**/api/progress"); answer(); await told;
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);
+  expect(await cheer.isVisible()).toBe(false);                                   // looking around again: it waits
+  await page.clock.runFor(3500);
+  await expect(cheer).toBeVisible();
+});
+
+test("an alarm has the screen to itself: news from the calendar comes after it", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await request.post("/api/saw", { data: { what: "apod" } });
+  await page.clock.install();
+  await open(page, "sky");
+  const cheer = page.locator("#cheer"), told = page.waitForResponse("**/api/progress");
+  await page.locator("#moonRow").click(); await told;
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:25", days: ["sat"], glow_minutes: 10 } });
+  await page.clock.runFor(61000);
+  await expect(page.locator("#ring")).toBeVisible();
+  expect(await cheer.isVisible()).toBe(false);
+  await page.locator("#silence").click();
+  await expect(page.locator("#bedSub")).toContainText("GOOD MORNING");
+  expect(await cheer.isVisible()).toBe(false);
+  await page.locator("#bedside").click({ position: { x: 640, y: 100 } });
+  await expect(cheer).toBeVisible();
+  await expect(cheer).toContainText("New: your alarm clock");
+});
+
+test("a card already up makes way for an alarm, and comes back after it", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await request.post("/api/saw", { data: { what: "apod" } });
+  await open(page, "sky");
+  const cheer = page.locator("#cheer"), told = page.waitForResponse("**/api/progress");
+  await page.locator("#moonRow").click(); await told;
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:25", days: ["sat"], glow_minutes: 10 } });
+  await page.locator("#popClose").click();
+  await expect(cheer).toBeVisible();
+  await page.evaluate(() => alarmLoop());
+  await expect(page.locator("#ring")).toBeVisible();
+  expect(await cheer.isVisible()).toBe(false);
+  await page.locator("#silence").click();                                        // the first tap silences it
+  await expect(page.locator("#bedSub")).toContainText("GOOD MORNING");
+  await page.locator("#bedside").click({ position: { x: 640, y: 100 } });
+  await expect(cheer).toBeVisible();
+  await expect(cheer).toContainText("New: your alarm clock");
+});
+
+test("a card that just joined another isn't lost when something is opened over it", async ({ page }) => {
+  await open(page, "sky");
+  await expect(page.locator("#apod b")).not.toBeEmpty();
+  await page.evaluate(() => cheer(["First news"]));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { cheer(["Second news"]); document.querySelector("#apod").click(); });
+  expect(await page.locator("#cheer").isVisible()).toBe(false);
+  await page.locator("#popClose").click();
+  await expect(page.locator("#cheer")).toBeVisible();
+  await expect(page.locator("#cheer")).toContainText("Second news");
+});
+
+test("a slow calendar never opens after the kid has gone back", async ({ page }) => {
+  let answer; const slow = new Promise(r => { answer = r; });
+  await page.route("**/api/calendar", async r => { await slow; await r.continue(); });
+  await open(page, "sky");
+  const got = page.waitForResponse("**/api/calendar");
+  await page.locator("#moonRow").click();
+  await page.locator("#sky .back").click();
+  answer(); await got;
+  await page.locator("#feature").click();
+  await expect(page.locator("#sky")).toBeVisible();
+  await expect(page.locator("#pop")).toBeHidden();
+  await page.locator("#moonRow").click();
+  await expect(page.locator(".cal .d")).toHaveCount(35);                         // and it still opens when asked
+});
+
+test("news earned on the calendar isn't lost by leaving another way", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { configured: true, fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  await request.post("/api/saw", { data: { what: "apod" } });
+  await open(page, "sky");
+  const told = page.waitForResponse("**/api/progress");
+  await page.locator("#moonRow").click(); await told;
+  await expect(page.locator("#alarmBtn")).toHaveClass(/fresh/);
+  await page.evaluate(() => show("home"));
+  await expect(page.locator("#pop")).toBeHidden();
+  await expect(page.locator("#cheer:visible")).toContainText("New: your alarm clock");
 });
 
 test("after a new explorer starts, Back never shows the last one's logbook", async ({ page, request }) => {
@@ -765,4 +926,297 @@ test.describe("the grown-up task list", () => {
     await last.tap();
     await expect(page.locator("#guTasks .gu-row", { hasText: "MARKED DONE" })).not.toHaveCount(0);
   });
+});
+
+/* ---- tonight's one thing, the kid's window, the alarm's message, a note from a phone ---- */
+test("tonight's one thing: from the strip to which way, and the window turns the dial", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await open(page);
+  await expect(page.locator("#tonightBtn")).toContainText("Catch the space station");
+  await expect(page.locator("#tonightBtn")).toContainText("look north-west");
+  await page.locator("#tonightBtn").click();
+  await expect(page.locator("#tnSide")).toContainText("Look north-west.");
+  await expect(page.locator("#tnDial svg")).toHaveAttribute("aria-label", "Space station: north-west");
+  await accessible(page);
+  await page.getByRole("button", { name: "Which way does my window face?" }).click();
+  await accessible(page);
+  await page.getByRole("button", { name: "My window faces south", exact: true }).click();
+  await expect(page.locator("#winSide")).toContainText("To your left is east, to your right is west, and behind you is north.");
+  const box = async p => (await page.locator(`#winDial [data-point=${p}]`).boundingBox());
+  const [s, n, e, w] = [await box("S"), await box("N"), await box("E"), await box("W")];
+  expect(s.y).toBeLessThan(e.y); expect(e.y).toBeLessThan(n.y); expect(e.x).toBeLessThan(w.x);     // south on top, east on the left
+  await page.locator("#window .back").click();
+  await expect(page.locator("#tnSide")).toContainText("Look north-west: on the other side of your home.");
+  await expect(page.locator("#tnSide")).toContainText("Try one that faces north-west, or go outside with a grown-up.");
+  await page.locator("#tonight .back").click();
+  await expect(page.locator("#home")).toBeVisible();
+  await request.post("/api/window", { data: { facing: "" } });
+});
+
+test("the window is found by looking for the Sun or Moon, and a miss teaches something too", async ({ page }) => {
+  await page.route("**/api/window", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { facing: "", guide: { name: "Sun", azimuth: 180, direction: "S", word: "south" } } });
+    expect(route.request().postDataJSON()).toEqual({ sees: "Sun", seen: "left" });
+    return route.fulfill({ json: { ok: true, facing: "SW", word: "south-west" } });
+  });
+  await open(page, "window");
+  await expect(page.locator("#winSide")).toContainText("Never look right at the Sun.");
+  await page.getByRole("button", { name: "I can't see it from here" }).click();
+  await expect(page.locator("#winMsg")).toHaveText("Then your window doesn't face south. Look again later, when it has moved.");
+  await page.getByRole("button", { name: "It's to the left" }).click();
+  await expect(page.locator("#winSide h1")).toHaveText("Your window faces south-west");
+});
+
+test("while it's up, the strip says NOW and the kid can log it", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await level1Done(request);
+  const thing = { name: "Saturn", kind: "planet", title: "Find Saturn", look_for: "A steady light.", tomorrow: false, start: "2026-11-28T18:00-06:00",
+                  until: "2026-11-28T21:00-06:00", now: true, clouds: true, direction: "S", word: "south", window: null };
+  await page.route("**/api/tonight", r => r.fulfill({ json: { facing: "", thing } }));
+  await open(page);
+  await expect(page.locator("#tonightBtn")).toContainText("NOW");
+  await page.locator("#tonightBtn").click();
+  await expect(page.locator("#tnSide")).toContainText("Clouds are forecast.");
+  await page.getByRole("button", { name: "I found it!" }).click();
+  await expect(page.locator("#formTitle")).toBeVisible();
+  await expect(page.locator("#formBody")).toContainText("WHICH PLANET?");
+  await page.locator("#formClose").click();
+  thing.now = false;
+  await open(page, "tonight");
+  await expect(page.locator("#tnSide h1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "I found it!" })).toHaveCount(0);          // not before it's up
+});
+
+test("no strip when there's nothing to look for, or before an alarm has been set", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: { fresh: true } });
+  await request.post("/api/unlock", { data: { code: "384400" } });
+  for (const what of ["apod", "calendar"]) await request.post("/api/saw", { data: { what } });
+  await open(page);
+  await expect(page.locator("#alarmBtn")).toBeVisible();
+  await expect(page.locator("#tonightBtn")).toBeHidden();
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "07:00", days: ["mon"], glow_minutes: 10 } });
+  await open(page);
+  await expect(page.locator("#tonightBtn")).toBeVisible();
+  await page.route("**/api/tonight", r => r.fulfill({ json: { facing: "", thing: null } }));
+  await open(page);
+  await expect(page.locator("#featureBig")).toHaveText(/^Moon/);
+  await expect(page.locator("#tonightBtn")).toBeHidden();
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("a kid types a wake-up message, and it's what the alarm says", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await open(page, "alarmset");
+  await expect(page.locator("#alMessageSays")).toHaveText("Rise and shine!");
+  await page.locator("#alMessage").click();
+  const tap = async k => page.locator(`#tyKeys [data-ty-key="${k}"]`).click();
+  await tap("H"); await tap("i"); await tap("!");                       // the first letter is a capital by itself
+  await page.locator("#tyKeys [data-ty=space]").click();
+  await tap("Y"); await tap("o"); await tap("x");
+  await page.locator("#tyKeys [data-ty=back]").click();
+  await expect(page.locator("#tyText")).toHaveText(/^Hi! Yo$/);
+  await accessible(page);
+  await page.keyboard.type("u <b>");                                     // a real keyboard works too
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#typer")).toBeHidden();
+  await expect(page.locator("#alMessageSays")).toHaveText("Hi! You <b>");
+  await expect(page.locator("#alMsg")).toHaveText("Saved");
+  await page.locator("#alMessage").click();
+  await page.keyboard.type(" never mind");
+  await page.locator("#tyCancel").click();
+  await expect(page.locator("#alMessageSays")).toHaveText("Hi! You <b>");
+  const [a] = (await (await request.get("/api/settings")).json()).alarms;
+  expect(a.message).toBe("Hi! You <b>");
+  await request.post("/api/alarm/settings", { data: { ...a, id: undefined, time: "18:30", days: ["sat"] } });
+  await open(page);
+  await expect(page.locator("#ringText")).toHaveText("Hi! You <b>");
+  await expect(page.locator("#wakeNote")).toBeHidden();
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("the typing screen stops at the longest message", async ({ page }) => {
+  await open(page, "alarmset");
+  await page.locator("#alMessage").click();
+  await page.keyboard.type("w".repeat(80));
+  await expect(page.locator("#tyText")).toHaveText("w".repeat(60));
+  await expect(page.locator("#tyLeft")).toHaveText("0");
+  const box = await page.locator(".ty-line").boundingBox(), text = await page.locator("#tyText").boundingBox();
+  expect(text.y + text.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  await page.locator("#tyCancel").click();
+});
+
+test("a note from a grown-up's phone: turned on behind the PIN, written on the phone, shown once when it rings", async ({ page, request, browser }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await page.locator("#guPhone").click();
+  await expect(page.locator("#phBody")).toContainText("Turn on");
+  await page.locator("[data-phone=phone-on]").click();
+  const qr = page.locator(".ph-qr svg");
+  await expect(qr).toBeVisible();
+  await accessible(page);
+  const frame = await page.locator(".ph-qr").boundingBox(), art = await qr.evaluate(s => { const b = s.getBBox(), v = s.viewBox.baseVal; return [b.width / v.width, v.width]; });
+  expect(art[0]).toBeGreaterThan(.7); expect(frame.width).toBeGreaterThan(300);           // it fills its square, so a phone can read it
+  await page.locator("#phClose").click();
+  await expect(page.locator(".ph-qr")).toHaveCount(0);
+
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 780 } })).newPage();
+  await phone.goto("http://127.0.0.1:8099/#not-the-code");
+  await expect(phone.locator("#say")).toHaveText("This phone's code doesn't work any more. Scan the new one on Command Center.");
+  await expect(phone.locator("#form")).toBeHidden();
+  await phone.close();
+});
+
+test("a slow answer never puts the phone code up after the grown-up has left", async ({ page }) => {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await expect(page.locator("#guMain")).toBeVisible();
+  let answer; const held = new Promise(r => { answer = r; });
+  await page.route("**/api/grownup", async r => { const real = await r.fetch(); await held; await r.fulfill({ response: real }); });
+  await page.locator("#guPhone").click();
+  await page.locator("#guBack").click();
+  const done = page.waitForResponse("**/api/grownup"); answer(); await done;
+  await page.waitForTimeout(200);
+  await expect(page.locator("#phone")).toBeHidden();
+  await page.unroute("**/api/grownup");
+});
+
+test("a note is on the ringing screen and stays until the kid leaves the wake-up screen", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:30", days: ["sat"], glow_minutes: 10 } });
+  const note = "Look in your slipper <3 " + "x".repeat(130);
+  await page.route("**/api/alarm", async r => r.fulfill({ json: { ...(await (await r.fetch()).json()), note } }));
+  await page.route("**/api/alarm/silence", async r => r.fulfill({ json: { ...(await (await r.fetch()).json()), note } }));
+  await open(page);
+  await expect(page.locator("#wakeNoteSays")).toHaveText(note);
+  await expect(page.locator("#ringText")).toHaveText("Rise and shine!");
+  const a = await page.locator("#wakeNote").boundingBox(), b = await page.locator("#ringText").boundingBox();
+  expect(a.y + a.height).toBeLessThan(b.y);
+  await page.locator("#silence").click();
+  await expect(page.locator("#bedSub")).toContainText("GOOD MORNING");
+  await expect(page.locator("#wakeNoteSays")).toHaveText(note);
+  const c = await page.locator("#wakeNote").boundingBox(), d = await page.locator("#bedClock").boundingBox();
+  expect(c.y + c.height).toBeLessThan(d.y + 30);
+  await page.unroute("**/api/alarm");
+  await page.locator("#bedside").click({ position: { x: 640, y: 560 } });
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#wakeNote")).toBeHidden();
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("a failed silence says so and keeps saying so, whatever the message is", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:30", days: ["sat"], glow_minutes: 10, message: "Up!" } });
+  await page.route("**/api/alarm/silence", r => r.abort());
+  await open(page);
+  await expect(page.locator("#ringText")).toHaveText("Up!");
+  await page.locator("#silence").click();
+  await expect(page.locator("#ringText")).toHaveText("Couldn't silence. Tap again!");
+  await page.evaluate(() => alarmLoop());
+  await page.waitForTimeout(300);
+  await expect(page.locator("#ringText")).toHaveText("Couldn't silence. Tap again!");
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("a slow answer never covers a ringing alarm, or takes a kid off another screen", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await open(page);
+  await expect(page.locator("#tonightBtn")).toBeVisible();
+  let answer; const held = new Promise(r => { answer = r; });
+  for (const p of ["tonight", "window"]) await page.route(`**/api/${p}`, async r => { await held; await r.continue().catch(() => {}); });
+  await page.locator("#tonightBtn").click();
+  await expect(page.locator("#tnSide h1")).toBeVisible();                   // at once, not when the answer comes
+  await page.locator("#tnSide [data-open=window]").click();                   // this one has to wait
+  await page.locator("#tonight .back").click();
+  await page.locator("#alarmBtn").click();
+  await page.locator("#alMessage").click();
+  await page.keyboard.type("Half written");
+  answer(); await page.waitForTimeout(500);
+  await expect(page.locator("#typer")).toBeVisible();
+  await expect(page.locator("#tyText")).toContainText("Half written");
+  await expect(page.locator("#window")).toBeHidden();
+  await page.locator("#tyCancel").click();
+});
+
+test("the note stays through a second alarm, and is gone once the kid leaves", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await request.post("/api/alarm/settings", { data: { alarms: [{ enabled: true, time: "18:30", days: ["sat"], glow_minutes: 10 }] } });
+  await page.route("**/api/alarm/silence", async r => r.fulfill({ json: { ...(await (await r.fetch()).json()), note: "Slippers!" } }));
+  await open(page);
+  await page.locator("#silence").click();
+  await expect(page.locator("#wakeNoteSays")).toHaveText("Slippers!");
+  const second = mode => page.evaluate(m => alarmShow({ mode: m, progress: m === "ring" ? 1 : .5, alarm: "18:35", id: 2, date: "2026-11-28", sound: "chimes", message: "", ...(m === "ring" ? { note: "" } : {}) }), mode);
+  await page.route("**/api/alarm", r => r.abort());                         // this test says what the alarm is doing
+  await second("glow"); await expect(page.locator("#wakeNoteSays")).toHaveText("Slippers!");
+  await second("ring"); await expect(page.locator("#wakeNoteSays")).toHaveText("Slippers!");
+  await page.unroute("**/api/alarm/silence");
+  await page.locator("#silence").click();
+  await expect(page.locator("#bedSub")).toContainText("GOOD MORNING");
+  await expect(page.locator("#wakeNoteSays")).toHaveText("Slippers!");
+  await page.locator("#bedside").click({ position: { x: 640, y: 560 } });
+  await second("glow"); await expect(page.locator("#wakeNote")).toBeHidden();
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("when the Sun has moved on, the window screen looks again", async ({ page }) => {
+  let word = "south";
+  await page.route("**/api/window", r => r.request().method() === "POST" ? r.fulfill({ status: 400, json: { error: "It has moved on. Look again." } })
+    : r.fulfill({ json: { facing: "", guide: { name: "Sun", azimuth: 180, direction: "S", word } } }));
+  await open(page, "window");
+  await expect(page.locator("#winSide")).toContainText("The Sun is in the south right now");
+  word = "south-west";
+  await page.getByRole("button", { name: "Straight out" }).click();
+  await expect(page.locator("#winMsg")).toHaveText("It has moved on. Look again.");
+  await expect(page.locator("#winSide")).toContainText("The Sun is in the south-west right now");
+});
+
+test("a form left open never covers the ringing alarm", async ({ page, request }) => {
+  await request.post("/api/demo/reset", { data: {} });
+  await level1Done(request);
+  await open(page, "levels");
+  await page.locator("[data-id='m01-l2-moon'] [data-form=moonspot]").click();
+  await expect(page.locator("#form")).toBeVisible();
+  await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:30", days: ["sat"], glow_minutes: 10 } });
+  await page.evaluate(() => alarmLoop());
+  await expect(page.locator("#ring")).toBeVisible();
+  await page.locator("#silence").click({ timeout: 2000 });
+  await expect(page.locator("#bedSub")).toContainText("GOOD MORNING");
+  await request.post("/api/demo/reset", { data: {} });
+});
+
+test("Back from the window screen works even when tonight's answer won't come", async ({ page }) => {
+  await open(page, "window");
+  await expect(page.locator("#winSide h1")).toBeVisible();
+  await page.route("**/api/tonight", r => r.abort());
+  await page.evaluate(() => loadTonight());
+  await page.locator("#window .back").click();
+  await expect(page.locator("#home")).toBeVisible();
+});
+
+test("while the station crosses, the screen says where it comes from, not where to look now", async ({ page }) => {
+  const thing = { name: "Space station", kind: "station", title: "Catch the space station", look_for: "A bright light.", tomorrow: false, start: "2026-11-28T18:28-06:00",
+                  until: "2026-11-28T18:33-06:00", now: true, clouds: false, direction: "NW", word: "north-west", window: { side: "behind", visible: false, say: "on the other side of your home" } };
+  await page.route("**/api/tonight", r => r.fulfill({ json: { facing: "SE", thing } }));
+  await open(page);
+  await expect(page.locator("#tonightBtn")).toContainText("it comes from the north-west");
+  await page.locator("#tonightBtn").click();
+  await expect(page.locator("#tnSide")).toContainText("It comes from the north-west and crosses the sky.");
+  await expect(page.locator("#tnSide")).not.toContainText("other side of your home");
+  await expect(page.locator("#tnSide")).not.toContainText("You can't see it");
+});
+
+test("an older answer never undoes the direction the kid just picked", async ({ page }) => {
+  await page.route("**/api/window", r => r.request().method() === "POST" ? r.fulfill({ json: { ok: true, facing: "S", word: "south" } }) : r.fulfill({ json: { facing: "N", guide: null } }));
+  await open(page, "window");
+  await expect(page.locator("#winSide h1")).toHaveText("Your window faces north");
+  let answer; const held = new Promise(r => { answer = r; });
+  await page.unroute("**/api/window");
+  await page.route("**/api/window", async r => { if (r.request().method() === "POST") return r.fulfill({ json: { ok: true, facing: "S", word: "south" } }); await held; await r.fulfill({ json: { facing: "N", guide: null } }); });
+  await page.evaluate(() => { lookAgain(); });
+  await page.locator("#winDial [data-point=S]").click();
+  await expect(page.locator("#winSide h1")).toHaveText("Your window faces south");
+  answer(); await page.waitForTimeout(300);
+  await expect(page.locator("#winSide h1")).toHaveText("Your window faces south");
 });

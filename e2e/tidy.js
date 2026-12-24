@@ -26,7 +26,7 @@ async function problems(page) {
     const scrolls = el => /(auto|scroll)/.test(getComputedStyle(el).overflowY + getComputedStyle(el).overflowX);
 
     const $ = id => document.getElementById(id);
-    const layer = [$("form"), $("pop")].find(x => x && !x.hidden) || document.querySelector(".screen:not([hidden])");
+    const layer = [$("form"), $("typer"), $("phone"), $("pop")].find(x => x && !x.hidden) || document.querySelector(".screen:not([hidden])");
     const stage = $("stage").getBoundingClientRect();
     // a button scrolled out of sight inside a scrolling list is not sticking out: a finger scrolls to it
     const scrolledAway = b => { for (let a = b.parentElement; a && a !== layer; a = a.parentElement) if (scrolls(a) && !within(b.getBoundingClientRect(), a.getBoundingClientRect())) return true; return false; };
@@ -39,7 +39,7 @@ async function problems(page) {
       if (panel && layer.contains(panel) && !scrolls(panel) && !within(r, panel.getBoundingClientRect())) out.push(`${label(b)} sticks out of its panel`);
       const text = document.createRange();                 // the words and icons themselves, not glow rings drawn around
       text.selectNodeContents(b);
-      if (b.textContent.trim() && !within(text.getBoundingClientRect(), r)) out.push(`${label(b)}: text spills out`);
+      if (!(b instanceof SVGElement) && b.textContent.trim() && !within(text.getBoundingClientRect(), r)) out.push(`${label(b)}: text spills out`);
     }
     for (let i = 0; i < buttons.length; i++) for (let j = i + 1; j < buttons.length; j++) {
       const [a, b] = [buttons[i], buttons[j]];

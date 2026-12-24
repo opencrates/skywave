@@ -16,8 +16,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import clock, feeds, play, reveal, setup, unlock
-from .config import Settings
+from . import clock, feeds, phone, play, reveal, setup, tonight, unlock
+from .config import RULES, Settings
 from .missions import MANIFESTS, m01_sky
 
 UI = Path(__file__).resolve().parents[1] / "ui"
@@ -67,7 +67,7 @@ def demo_reset(configured: bool = True, fresh: bool = False) -> None:
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-CACHED = {"/api/sky", "/api/calendar", "/api/gear"}      # the alarm is cheap and changes the moment it's silenced
+CACHED = {"/api/sky", "/api/calendar", "/api/gear", "/api/tonight"}      # the alarm is cheap and changes the moment it's silenced
 _cache: dict[tuple, object] = {}
 _locks = {p: threading.Lock() for p in CACHED}       # one screen's slow feed never holds up another screen
 _cache_lock = threading.Lock()                       # guards the shared dict itself, briefly
@@ -99,11 +99,56 @@ PLAY = {     # what a kid (or grown-up) does on the level, logbook and grown-up 
                                                     bool(body.get("anyway")) if isinstance(body, dict) else False),
 }
 
+
+def testing(now) -> bool:
+    return bool(_testing["until"] and now < _testing["until"])
+
+
+def alarm_now(s: Settings, now) -> dict:
+    """The alarm, with a grown-up's note once it rings. Before that the screen doesn't know there is one."""
+    out = m01_sky.alarm_screen(s, now)
+    if out["mode"] != "ring" or testing(now):
+        return out
+    return out | {"note": _note(lambda n: n.show(f"{out['id']}:{out['date']}:{out['alarm']}"))}
+
+
+def _note(ask) -> str:
+    """Whatever goes wrong with a note, the alarm rings and is silenced without it."""
+    try:
+        return ask(play.notes()) or ""
+    except Exception:
+        traceback.print_exc()
+        return ""
+
+
+def next_ring() -> str | None:
+    s = settings()
+    return phone.ring_text(m01_sky.alarm_screen(s, clock.now())["next"]) if s.lat is not None else None
+
+
+play._phone["next"] = next_ring
+
+
+def find_window(s: Settings, now, body) -> dict:
+    """{"facing": "S"} says which way the kid's window faces ("" forgets it). {"sees": "Sun", "seen": "left"} works it
+    out from where they see the sun or moon through it. Nothing private, so no PIN: finding out is the kid's to do."""
+    facing = body.get("facing") if isinstance(body, dict) else None
+    if isinstance(body, dict) and "seen" in body:
+        facing = tonight.facing_from(body.get("sees"), body["seen"], now, m01_sky.place(s)) if isinstance(body["seen"], str) else None
+        if facing is None:
+            raise setup.SetupError("It has moved on. Look again.")
+    if not isinstance(facing, str) or not RULES["window"](facing):
+        raise setup.SetupError("Pick a direction.")
+    return {"ok": True, "facing": facing, "word": tonight.WORDS.get(facing)}
+
+
 ROUTES = {
     "/api/sky": m01_sky.sky_screen,
     "/api/calendar": m01_sky.calendar_screen,
     "/api/gear": m01_sky.gear_screen,
-    "/api/alarm": m01_sky.alarm_screen,
+    "/api/alarm": alarm_now,
+    "/api/tonight": m01_sky.tonight_screen,
+    "/api/window": m01_sky.window_screen,
 }
 
 
@@ -253,16 +298,23 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/alarm/silence":
             with _write_lock:                        # never in between a settings change and its silence reset
                 s, now = settings(), clock.now()
-                ringing = m01_sky.alarm_screen(s, now)["mode"] == "ring"     # the level 1 task: silenced *when it rings*
+                was = alarm_now(s, now)
+                ringing = was["mode"] == "ring"                               # the level 1 task: silenced *when it rings*
                 out = m01_sky.silence_alarm(s, now)
-                if ringing and not (_testing["until"] and now < _testing["until"]):
+                if ringing and not testing(now):
                     play.device(now, "alarm-silenced")
+                    _note(lambda n: n.done())
+                    out = out | {"note": was["note"]}               # it stays until the kid leaves the wake-up screen
             return self._json(200, out)
         if path in PLAY:
             body = self._body()
             if body is None:
                 return self._json(400, {"error": "Send JSON."})
             try:
+                if path == "/api/grownup" and isinstance(body, dict) and body.get("do") in phone.DOES:
+                    with _write_lock:
+                        no = play.refused(settings(), body)
+                    return self._json(*(no or phone.grownup(play.door(), body["do"])))      # its disk and network never hold up Silence
                 with _write_lock:                    # settings read inside the lock: a PIN just changed is the PIN
                     s = settings()
                     if s.lat is None:
@@ -281,6 +333,22 @@ class Handler(SimpleHTTPRequestHandler):
                 s.flip_screen = body["flip"]
                 save_settings(s)
             return self._json(200, {"flip_screen": body["flip"]})
+        if path == "/api/window":
+            body, s = self._body(), settings()
+            if s.lat is None:
+                return self._json(409, {"error": "setup needed"})
+            try:                                     # worked out before the lock: a slow sky never holds up Silence
+                out = find_window(s, clock.now(), body)
+            except setup.SetupError as e:
+                return self._json(400, {"error": str(e)})
+            except Exception as e:
+                traceback.print_exc()
+                return self._json(500, {"error": str(e)})
+            with _write_lock:
+                s = settings()
+                s.window = out["facing"]
+                save_settings(s)
+            return self._json(200, out)
         if path == "/api/demo/reset" and feeds.demo():
             body = self._body() or {}
             demo_reset(configured=body.get("configured", True) is not False, fresh=body.get("fresh") is True)
@@ -324,7 +392,13 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     port = int(os.environ.get("SKYWAVE_PORT", "8080"))
     print(f"Command Center on http://localhost:{port}  demo={feeds.demo()}")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    clock_server = ThreadingHTTPServer(("127.0.0.1", port), Handler)      # first: nothing may stop the alarm clock
+    try:
+        if play.notes().key and not play.door().open():       # a grown-up turned phone notes on
+            print("Phone notes: couldn't open their port")
+    except Exception:
+        traceback.print_exc()
+    clock_server.serve_forever()
 
 
 if __name__ == "__main__":

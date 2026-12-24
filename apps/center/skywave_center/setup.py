@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import zipgeo
-from .config import DAYS, HHMM, MAX_ALARMS, RULES, SOUNDS, Alarm, Settings, tidy_alarms
+from .config import DAYS, HHMM, MAX_ALARMS, MESSAGE_MAX, RULES, SOUNDS, Alarm, Settings, clean, tidy_alarms
 
 US_ZONES = [   # what a US family is likely to need, east to west
     ("America/New_York", "Eastern"), ("America/Chicago", "Central"), ("America/Denver", "Mountain"),
@@ -114,6 +114,7 @@ def form(s: Settings) -> dict:
             "timezone": s.timezone if s.lat is not None else system_zone(), "outside_times": s.outside_times,
             "runs": s.runs, "alarm": {f.name: getattr(s.alarm, f.name) for f in fields(Alarm)},
             "alarms": [{f.name: getattr(a, f.name) for f in fields(Alarm)} for a in s.alarms], "max_alarms": MAX_ALARMS,
+            "message_max": MESSAGE_MAX,
             "zones": [{"id": z, "name": n} for z, n in US_ZONES], "glow_choices": GLOW_CHOICES,
             "sound_choices": list(SOUNDS)}
 
@@ -168,12 +169,14 @@ def _one_alarm(body, was: Alarm) -> Alarm:
     if not isinstance(body, dict):
         raise SetupError("The alarm didn't arrive. Try again.")
     a = Alarm(id=was.id, enabled=body.get("enabled"), time=body.get("time"), days=body.get("days"),
-              glow_minutes=body.get("glow_minutes"), sound=body.get("sound", was.sound))
+              glow_minutes=body.get("glow_minutes"), sound=body.get("sound", was.sound),
+              message=clean(body.get("message", was.message), MESSAGE_MAX))
     for f in fields(Alarm):
         if not RULES[f.name](getattr(a, f.name)):
             raise SetupError({"enabled": "Turn the alarm on or off.", "time": "Pick a time like 06:45.",
                               "days": "Pick the days.", "glow_minutes": "Pick how long the glow lasts.",
-                              "sound": "Pick a wake-up sound.", "id": "That alarm isn't there."}[f.name])
+                              "sound": "Pick a wake-up sound.",
+                              "message": f"A message is up to {MESSAGE_MAX} letters.", "id": "That alarm isn't there."}[f.name])
     if a.glow_minutes not in GLOW_CHOICES and a.glow_minutes != was.glow_minutes:     # an old odd one can stay
         raise SetupError("Pick how long the glow lasts.")
     a.days = [d for d in DAYS if d in a.days]          # in week order, once each
@@ -182,9 +185,9 @@ def _one_alarm(body, was: Alarm) -> Alarm:
 
 def apply_alarm(s: Settings, body: dict) -> Settings:
     """The alarm screen. {"alarms": [...]}: all of them, up to MAX_ALARMS, each on or off, with a time, days, how
-    long the sunrise glow lasts and a sound. An alarm with an id keeps it; a new one (no id) gets a free one.
+    long the sunrise glow lasts, a sound and a message. An alarm with an id keeps it; a new one (no id) gets a free one.
     A body that's one alarm (from before there could be several) changes the first. A screen that doesn't send
-    a sound keeps the one already set."""
+    a sound or a message keeps the one already set."""
     if not isinstance(body, dict):
         raise SetupError("The alarm didn't arrive. Try again.")
     out = copy.deepcopy(s)

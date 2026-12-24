@@ -13,7 +13,7 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from skyfield import almanac
-from skyfield.api import EarthSatellite, Loader, wgs84
+from skyfield.api import EarthSatellite, Loader, Star, wgs84
 
 from .config import DATA_DIR
 
@@ -31,6 +31,15 @@ SHOWERS = [
 ]
 PLANETS = [("Mercury", "mercury"), ("Venus", "venus"), ("Mars", "mars"),
            ("Jupiter", "jupiter barycenter"), ("Saturn", "saturn barycenter")]
+# Easy star patterns, by one star in each (J2000: hours of right ascension, degrees of declination)
+STARS = {"North Star": ((2, 31, 49.1), (89, 15, 51)), "Orion": ((5, 36, 12.8), (-1, 12, 7)),
+         "Big Dipper": ((12, 15, 25.6), (57, 1, 57)), "Cassiopeia": ((0, 56, 42.5), (60, 43, 0)),
+         "Sirius": ((6, 45, 8.9), (-16, 42, 58)), "Vega": ((18, 36, 56.3), (38, 47, 1)),
+         "Arcturus": ((14, 15, 39.7), (19, 10, 57))}
+# The point each shower's meteors seem to come from (International Meteor Organization). Below the horizon, none show.
+RADIANTS = {"Quadrantids": ((15, 20, 0), (49, 0, 0)), "Lyrids": ((18, 4, 0), (34, 0, 0)), "Eta Aquariids": ((22, 32, 0), (-1, 0, 0)),
+            "Perseids": ((3, 12, 0), (58, 0, 0)), "Orionids": ((6, 20, 0), (16, 0, 0)), "Leonids": ((10, 8, 0), (22, 0, 0)),
+            "Geminids": ((7, 28, 0), (33, 0, 0)), "Ursids": ((14, 28, 0), (76, 0, 0))}
 
 
 @lru_cache(maxsize=1)
@@ -328,6 +337,20 @@ def position(name: str, when: datetime, place: Place) -> dict:
     here = eph["earth"] + wgs84.latlon(place.lat, place.lon)
     alt, az, _ = here.at(ts.from_datetime(when)).observe(eph[BODIES[name]]).apparent().altaz()
     return {"altitude": float(alt.degrees), "direction": compass(az.degrees)}
+
+
+def tracks(times: list[datetime], place: Place) -> dict[str, tuple[list[float], list[float]]]:
+    """Height and compass bearing, in degrees, of the sun, moon, planets, easy star patterns and the points meteor
+    showers come from, at each of these times."""
+    ts, eph = _sky()
+    here = (eph["earth"] + wgs84.latlon(place.lat, place.lon)).at(ts.from_datetimes(times))
+    bodies = {"Sun": eph["sun"], "Moon": eph["moon"]} | {label: eph[key] for label, key in PLANETS}
+    bodies |= {name: Star(ra_hours=ra, dec_degrees=dec) for name, (ra, dec) in (STARS | RADIANTS).items()}
+    out = {}
+    for name, body in bodies.items():
+        alt, az, _ = here.observe(body).apparent().altaz()
+        out[name] = ([float(a) for a in alt.degrees], [float(a) for a in az.degrees])
+    return out
 
 
 def angle_for(altitude: float) -> int:

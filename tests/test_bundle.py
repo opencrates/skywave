@@ -300,3 +300,13 @@ def test_building_never_touches_a_folder_it_did_not_make(tmp_path, monkeypatch):
     out = mb.build(tmp_path / "skywave-bundle", untracked=True)
     assert (neighbour / "precious.txt").read_text() == "keep" and (out / "install.sh").exists()
     assert sorted(p.name for p in tmp_path.iterdir()) == ["skywave-bundle", "skywave-bundle.partial"]    # no staging left behind
+
+
+def test_the_installer_installs_every_package_the_app_needs():
+    """install.sh names the packages itself, so one added to pyproject.toml has to be added there too."""
+    import re
+    import tomllib
+    root = Path(__file__).resolve().parents[1]
+    needs = {re.match(r"[\w-]+", d)[0] for d in tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"]}
+    pips = [line for line in (root / "deploy/install.sh").read_text().splitlines() if "/venv/bin/pip" in line and " install " in line]
+    assert len(pips) == 2 and all(needs <= set(re.findall(r"[\w-]+", line)) for line in pips)

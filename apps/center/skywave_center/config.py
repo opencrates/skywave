@@ -10,6 +10,7 @@ import json
 import os
 import re
 import threading
+import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,6 +29,7 @@ class Alarm:
     days: list = field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri"])
     glow_minutes: int = 10              # sunrise glow and rising sound start this long before
     sound: str = "chimes"               # the wake-up sound, played by the screen (ui/app.js SOUNDS and SONGS); one of SOUNDS
+    message: str = ""                   # what the screen says when it rings; "" is "Rise and shine!"
 
 
 def _known(cls, raw) -> dict:
@@ -38,6 +40,21 @@ def _known(cls, raw) -> dict:
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 SOUNDS = ("chimes", "birds", "beeper", "morse", "reveille", "morning", "aria", "march")   # birds and the last four are recordings
+
+
+MESSAGE_MAX = 60
+JOINER = "\u200d"                           # holds an emoji family together, so it stays
+
+
+def clean(text, longest: int) -> str | None:
+    """Words to show on the screen: one line, no control or direction-changing characters. None if it isn't text, or
+    is too long."""
+    if not isinstance(text, str) or len(text) > longest * 4:
+        return None
+    text = "".join(" " if c in "\n\r\t" else c for c in text)
+    text = "".join(c for c in text if c == JOINER or not unicodedata.category(c).startswith("C"))
+    text = " ".join(text.split())
+    return text if len(text) <= longest else None
 
 
 def _ok_zone(v) -> bool:
@@ -59,6 +76,8 @@ RULES = {   # what a usable value looks like; anything else falls back to the de
     "days": lambda v: isinstance(v, list) and all(d in DAYS for d in v),
     "glow_minutes": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 60,
     "sound": lambda v: v in SOUNDS,
+    "message": lambda v: isinstance(v, str) and clean(v, MESSAGE_MAX) == v,
+    "window": lambda v: v in ("", "N", "NE", "E", "SE", "S", "SW", "W", "NW"),
     "zip": lambda v: isinstance(v, str),
     "lat": lambda v: v is None or (_num(v) and -90 <= v <= 90),
     "lon": lambda v: v is None or (_num(v) and -180 <= v <= 180),
@@ -113,6 +132,7 @@ class Settings:
     share: dict = field(default_factory=lambda: {"adsb": False, "cwop": False, "sondehub": False, "wsprnet": False})
     pin: str = ""                       # the grown-up PIN, salted and hashed (setup.py); empty until setup sets one
     flip_screen: bool = False           # the panel is mounted the other way up: the touchscreen turns its picture half a turn
+    window: str = ""                    # the compass point the kid's window faces; "" until they find out (tonight.py)
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":

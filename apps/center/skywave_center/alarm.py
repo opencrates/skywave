@@ -53,7 +53,7 @@ def state(alarm, now: datetime, tz: str, ring_minutes: int = 30, silenced: str |
     zone, now_u = ZoneInfo(tz), now.astimezone(timezone.utc)
     nxt = next_alarm(alarm, now, tz, silenced)
     out = {"alarm": alarm.time, "next": nxt.isoformat() if nxt else None, "glow_minutes": alarm.glow_minutes,
-           "sound": alarm.sound, "date": None}
+           "sound": alarm.sound, "message": alarm.message, "date": None}
     today = now_u.astimezone(zone).date()
     for day in (today - timedelta(days=1), today, today + timedelta(days=1)):
         t = occurrence(alarm, day, tz)
@@ -81,7 +81,7 @@ def combined(alarms: list, now: datetime, tz: str, ring_minutes: int = 30, silen
     starts = [datetime.fromisoformat(st["next"]) - timedelta(minutes=a.glow_minutes) for a, st in states if st["next"]]
     wakes = min(starts).isoformat() if starts else None    # when the screen next has something to do: a glow, or a ring
     if not states:
-        return {"alarm": None, "next": None, "glow_minutes": 0, "sound": "chimes", "date": None, "id": None,
+        return {"alarm": None, "next": None, "glow_minutes": 0, "sound": "chimes", "message": "", "date": None, "id": None,
                 "mode": "night", "progress": 0.0, "slots": [], "wakes": None}
 
     def when(pair):

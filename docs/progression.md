@@ -95,6 +95,8 @@ Notes:
   up (30–55°), high (55–80°) and straight up (80–90°). The kid types or picks the time they looked, and the answer
   is checked against where the moon or planet really was then. Near a boundary (within 5°), either neighbouring
   picture counts. The same picker is used for the moon and planets, and later for aiming the dish (Mission 9).
+- **Tonight's one thing** (the strip on the home screen) says when to look and which way, for the moon too. It never
+  says how high, which the checks also ask, or where a station pass ends.
 - Morning passes count, and the wake-up screen mentions one ("Station over at 6:12, look NW").
 - The station list looks ahead as far as the orbit data is trusted (5 days, up from 3). When there's nothing in
   that window, the task says so instead of showing nothing.

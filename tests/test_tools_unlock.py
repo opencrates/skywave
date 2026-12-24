@@ -77,14 +77,12 @@ def test_a_mission_book_ends_its_first_chapter_with_the_code():
     assert "Plugged in" in pages[code_page]
 
 
-def test_mission_one_book_gives_the_code_up_front_like_every_book_with_nothing_to_plug_in():
+def test_mission_one_book_gives_the_code_in_the_step_that_uses_it_with_nothing_to_plug_in():
     parts, _, missions = build_site.load()
     m = next(x for x in missions if x["mission"] == 1)
     pages = build_site.book_pages(m, parts, missions)
     code_page = next(i for i, p in enumerate(pages) if "Your mission code" in p)
-    first_step = next(i for i, p in enumerate(pages) if "bstep" in p)
-    assert code_page < first_step                              # where every mission book has it
-    assert "when it is built" in pages[code_page]
+    assert "Power on and set up" in pages[code_page] and "type the Mission 1 code" in pages[code_page]
     assert "<b>3</b><b>8</b><b>4</b><b>4</b><b>0</b><b>0</b>" in pages[code_page]
     assert "Plugged in" not in pages[code_page]
 

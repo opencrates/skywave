@@ -92,8 +92,7 @@ output (the doctor asks `wpctl inspect` for `bluez_output.` instead of trusting 
 keep-awake rule as written, and whether Chromium follows a default-output change on its own. The first real Pi is where
 these are settled; `deploy/test/run.sh` cannot.
 
-The KiwiCo speaker kits (Silly Speaker "KiwiCo Speaker", Kinetic Light-Up Speaker "DW-CT14+", Laser Speaker "BT-Audio")
-have no battery or switch and play only while on USB power; they pair by plugging in and choosing the name when the blue
+Some speakers, like the ones from build-it-yourself kits, have no battery or switch and play only while on USB power; they pair by plugging in and choosing the name when the blue
 light blinks, and a solid blue light seems to mean another device already holds the connection.
 
 ## Rebuilding the bundle

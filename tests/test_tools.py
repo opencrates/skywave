@@ -703,8 +703,7 @@ def test_mission_book_has_the_build_steps_levels_field_notes_and_patches(site):
     assert screen.count('class="page"') == 16                              # a multiple of 4: one folded stack
     assert screen.count('class="bstep"') == 10 and screen.count("Check it works:") == 10
     assert screen.count("Date I earned this star") == 3 and "Peel the clear film" in screen
-    assert screen.count("<h2>Field notes</h2>") == 2 and "My patch collection" in screen
-    assert screen.count("Glue your Mission") == 11                          # Mission 1's own patch is printed in place
+    assert screen.count("<h2>Field notes</h2>") == 1 and screen.count("<th>Facing</th>") == 1     # level 2 asks which way they faced
     assert "@page{size:letter landscape" in b and "dental floss" in b and "flipping on the short edge" in b
     assert "Raspberry Pi 5" in screen and "$" not in screen                 # the box list, never prices
 
@@ -717,16 +716,59 @@ def test_booklet_order_folds_into_a_book(n):
     assert sides[0] == (n, 1) and sides[1] == (2, n - 1)                    # outside sheet: back and front covers
 
 
-def test_later_missions_end_with_a_patch_to_cut_out(site):
+def book_leaves(site):
+    """The book's pages, in reading order."""
+    return re.split(r'<section class="page" data-page="\d+">', book_screen(site)[1])[1:]
+
+
+def test_the_mission_code_is_on_the_page_where_it_is_typed(site):
+    pages = book_leaves(site)
+    at = [i for i, p in enumerate(pages) if 'class="unlock-code"' in p]
+    assert len(at) == 1 and "Power on and set up" in pages[at[0]]
+
+
+def test_connecting_the_screen_is_a_checklist_facing_its_picture(site):
+    pages = book_leaves(site)
+    n = next(i for i, p in enumerate(pages, 1) if "Connect the screen" in p)
+    assert n % 2 == 0 and 'class="art"' in pages[n]                         # a left page, and the right page beside it
+    assert pages[n - 1].count("<li>") >= 12 and pages[n - 1].count("<h4>") == 3
+
+
+def test_the_book_says_what_may_come_from_home(site):
+    _, _, missions = build_site.load()
+    g, page = missions[0]["guide"], book_leaves(site)[1]
+    ids = {r.get("id") for pm in build_site.load()[0]["missions"] if pm["mission"] == 1 for r in pm["rows"]}
+    assert set(g["maybe_at_home"]) <= ids
+    box, home = page.split("In the box, or already at home")
+    assert "Speaker" in home and "Desk stand" in home and "Speaker" not in box and "Raspberry Pi 5" in box
+    assert "A towel to lay the screen on" in home.split("From around the house")[1]
+
+
+def test_the_book_explains_every_mark_on_the_calendar(site):
+    page = next(p for p in book_leaves(site) if "What the marks on a day mean" in p)
+    js = (build_site.ROOT / "apps/center/ui/app.js").read_text()
+    marks = set(re.findall(r"^  (\w+): `<svg", js[js.index("const EV = {"):js.index("const SKY_LABEL")], re.M))
+    assert marks == {k for k, _ in build_site.CALENDAR_KEY} and page.split('class="key"')[1].count("<svg") == len(marks) == 5
+
+
+def test_nothing_asks_for_an_alarm_time_the_wheels_cannot_set(site):
+    """The minute wheel moves in fives, so "two minutes from now" can't be set."""
+    kit = "".join(f.read_text() for f in (build_site.ROOT / "kit/missions").glob("*.yaml"))
+    assert "two minutes from now" not in kit and "2 minutes from now" not in kit
+
+
+def test_every_book_ends_with_a_patch_to_cut_out(site):
     parts, features, missions = build_site.load()
     m2 = dict(missions[1])
     m2["guide"] = {"grown_up_prep": "x", "steps": [{"title": "Trim the antenna", "who": "kid", "minutes": 10, "text": "Cut it.", "check": "It's 6.9 cm."}]}
-    pages = build_site.book_pages(m2, parts, missions)
-    assert len(pages) % 4 == 0
-    assert "Cut out your patch along the dashed line" in pages[-1] and "PLANE SPOTTER" in pages[-1]   # the back cover
-    assert "back of your patch" in pages[-2] and "Earned" in pages[-2]                   # cutting it out loses nothing
-    assert 'class="patch-spot"' in pages[-1] and 'class="patch-spot back"' in pages[-2]  # same place on both sides
-    assert "My patch collection" not in "".join(pages)
+    for m, pages in ((m2, build_site.book_pages(m2, parts, missions)), (missions[0], book_leaves(site))):
+        name = m["name"].upper()
+        assert len(pages) % 4 == 0
+        assert name in pages[-1] and "stroke-dasharray" in pages[-1]                      # the back cover: the one to cut
+        assert name in pages[0] and "stroke-dasharray" not in pages[0]                    # the front cover: to look at
+        assert "scissors go through it too" in pages[-2] and pages[-2].count("<figure>") == 4
+        assert "Build with your patches" in pages[-3] and len(pages[:-2]) % 2 == 0         # the left page, beside it
+    assert "Your mission code" in build_site.book_pages(m2, parts, missions)[2]            # later codes come before the build
 
 
 def test_guide_page_prints_for_grown_ups(site):
@@ -1255,8 +1297,8 @@ def test_a_missing_fine_print_stops_the_build(monkeypatch):
         build_site.disclaimer_html()
 
 
-def test_patches_are_hexagons_that_fit_their_slots():
-    """A cut-out patch, a collection slot and a patch's back are one hexagon size, so glued patches tile."""
+def test_patches_are_real_hexagons_as_big_as_a_page_allows():
+    """All one size, so they fit together on a wall, and clear of a home printer's quarter-inch margins."""
     import math
     assert math.isclose(build_site.HEX_W, build_site.HEX_H * math.sqrt(3) / 2, abs_tol=1e-3)
     w, h = (float(x) for x in build_site.HEX_VB.split()[2:])
@@ -1264,25 +1306,17 @@ def test_patches_are_hexagons_that_fit_their_slots():
     pts = [tuple(map(float, p.split(","))) for p in build_site.hex_points(98.5).split()]
     assert len(pts) == 6 and min(y for _, y in pts) >= 0 and max(y for _, y in pts) <= h
     assert min(x for x, _ in pts) >= 0 and max(x for x, _ in pts) <= w
+    assert 4.75 <= build_site.HEX_W <= 5
     css = build_site.BOOK_CSS
-    assert "HEXW" not in css and "HEXH" not in css
-    assert f"width:{build_site.HEX_W}in;height:{build_site.HEX_H}in" in css            # the cut-out patch
-    assert f"width:calc(3.5 * {build_site.HEX_W}in)" in css                             # the collection: 3.5 patches wide
+    assert "HEXW" not in css and "HEXH" not in css and f"width:{build_site.HEX_W}in;height:{build_site.HEX_H}in" in css
 
 
-def test_patch_collection_is_a_honeycomb(site):
-    """Rows of three, every other row shifted half a patch, each row three quarters of a patch below the last."""
-    book = (site / "guide/m01-book.html").read_text()
-    pos = [(float(a), float(b)) for a, b in re.findall(r'class="slot" style="left:([\d.]+)%;top:([\d.]+)%"', book)]
-    pos = pos[:12]
-    assert len(pos) == 12
-    assert pos[0] == (0.0, 0.0) and pos[3] == (round(.5 / 3.5 * 100, 3), round(.75 / 3.25 * 100, 3))
-    assert max(l for l, _ in pos) + 100 / 3.5 <= 100.001 and max(t for _, t in pos) + 100 / 3.25 <= 100.001
-
-
-def test_the_patch_is_cut_on_the_same_hexagon_as_its_slot():
-    """The dashed line the kid cuts along is the patch's outer edge, the same hexagon as the collection slot."""
-    m = {"mission": 2, "name": "Plane Spotter", "icon": "plane", "color": "#1E9E8C"}
-    cut = re.search(r'<polygon points="([^"]+)"[^>]*stroke-dasharray', build_site.patch_svg(m))[1]
-    slot = re.search(r'<polygon points="([^"]+)"', build_site.hex_outline())[1]
-    assert cut == slot == build_site.hex_points(98.5)
+def test_patches_on_the_wall_touch_and_never_overlap():
+    """Side by side, neighbours are one hexagon width apart; nothing is closer."""
+    import math
+    import book_art
+    for name, done, spots in book_art.WALLS:
+        assert 0 < done <= len(spots) <= 12, name
+        at = [(x * math.sqrt(3), y * 1.5) for x, y in spots]
+        gaps = [min(math.dist(a, b) for b in at if b != a) for a in at]
+        assert all(math.isclose(g, math.sqrt(3), abs_tol=1e-9) for g in gaps), name

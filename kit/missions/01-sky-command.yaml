@@ -61,6 +61,14 @@ guide:
     computer writes the card, then you start the Pi once and run Skywave's installer from your computer. It needs your
     Wi-Fi's name and password, and the Pi on the internet once. Have your ZIP code ready for build day. Nothing in this
     box plugs into the wall except the power supply.
+  # printed as their own lists in the mission book: rows of kit/parts.yaml a family may have already, and things no box has
+  maybe_at_home: [m01-stand, m01-speaker, m01-mounting]
+  from_home:
+  - A towel to lay the screen on
+  - A small screwdriver
+  - A bowl for the screws
+  - Scissors, for cutting out your patch
+  - "For building with it later: glue, toothpicks and spare cardboard"
   steps:
   - id: m01-s01
     title: Check the box
@@ -68,16 +76,20 @@ guide:
     minutes: 5
     parts: [m01-pi5, m01-display, m01-case, m01-stand, m01-mounting, m01-microsd, m01-power, m01-cooler, m01-speaker]
     text: >-
-      Lay everything out and tick it off. Keep the small bag of screws in a bowl so nothing rolls away.
-    check: Every part on the list is on the table.
+      Lay everything out and tick it off on the list. Keep the small bag of screws in a bowl so nothing rolls away.
+    check: Everything on the lists is on the table, or you know where it is.
   - id: m01-s02
     title: Give the computer its cooler
     who: grown-up helps
     minutes: 10
     parts: [m01-pi5, m01-cooler]
     text: >-
-      Peel the clear film off the cooler's sticky pads. Line the two white push pins up with the two holes
-      beside the big chip and press until they click. Plug the fan's tiny cable into the socket marked FAN.
+      The cooler keeps the computer's big chip from getting hot.
+    do:
+    - Peel the clear film off the cooler's sticky pads.
+    - Line up its two white push pins with the two holes beside the big chip.
+    - Press the pins until they click.
+    - Plug the fan's tiny cable into the socket marked FAN.
     check: The cooler sits flat and doesn't wiggle.
     verify: Follow Raspberry Pi's Active Cooler leaflet if the pin holes look different from the photo.
   - id: m01-s03
@@ -95,17 +107,30 @@ guide:
     minutes: 15
     parts: [m01-display, m01-pi5]
     text: >-
-      The ribbon cable has two different ends: the wider one fits the screen's connector and the narrower one fits
-      the computer's. On the computer, use the display connector marked DISP 1 (the names are printed beside the
-      sockets). At each connector, lift the dark latch, slide the ribbon in until it stops, and press the latch
-      down. At the computer, the shiny metal stripes face the USB and network sockets. Then the power: the screen's
-      power cable has a small plug and a three-pin plug. The small plug goes into the screen's socket marked J1.
-      The three-pin plug goes onto the first three pins of the computer's long pin header, in the row nearest the
-      edge of the board, at the corner end: hold the computer with its USB and network sockets at the bottom, and
-      the plug sits at the top right. The red wire's end is the 5 V pin and the black wire's is ground, as the
-      picture on the leaflet inside the screen's box shows. Look twice: a plug on the wrong pins can harm the screen.
-      Before the case goes on, try it: plug in the power supply and wait up to a minute for the screen to light and
-      show a keypad asking for a ZIP code. Touch a number and it should appear. Then unplug the power supply.
+      Two cables join the screen to the computer: a flat ribbon for the picture, and one for power. Keep the power
+      supply unplugged until the last part. If the leaflet in the screen's box shows something different, follow the
+      leaflet.
+    diagram: screen-cables
+    do:
+    - head: The ribbon
+    - Find the ribbon's two ends. The wide end fits the screen, and the narrow end fits the computer.
+    - On the computer, find the socket marked DISP 1.
+    - Lift the socket's dark latch.
+    - Slide the narrow end in until it stops, with its shiny stripes facing the USB sockets.
+    - Press the latch down.
+    - Do the same with the wide end, at the screen.
+    - head: The power cable
+    - Push the small plug into the socket marked J1 on the screen.
+    - Turn the computer so its USB sockets are at the bottom. The long rows of pins are now on the right.
+    - >-
+      Push the three-pin plug onto the top three pins, in the row nearest the edge. The red wire is at the top.
+    - >-
+      Grown-up: check it against the picture and the leaflet in the screen's box. A plug on the wrong pins can harm
+      the screen.
+    - head: Try it before the case goes on
+    - Plug in the power supply and wait up to a minute. The screen asks for a ZIP code.
+    - Touch a number. It should appear.
+    - Unplug the power supply again.
     check: Both latches are closed, the ribbon is straight, the screen lit up, and a number you touched appeared.
     verify: >-
       Written from the leaflet in the screen's box and Raspberry Pi's Touch Display 2 pages. Not yet tried on a real
@@ -117,8 +142,12 @@ guide:
     minutes: 15
     parts: [m01-case, m01-display, m01-pi5]
     text: >-
-      The power supply stays unplugged for this step. Set the screen face down on a towel. Fit the computer into the case's back cover, tuck the ribbon so it
-      isn't pinched, and screw the cover on. Leave the USB ports and the power socket facing the side opening.
+      The power supply stays unplugged for this step.
+    do:
+    - Lay the screen face down on a towel.
+    - Fit the computer into the case's back cover, with its USB ports and power socket facing the side opening.
+    - Tuck the ribbon in so nothing pinches it.
+    - Screw the cover on.
     check: No cable is pinched and the USB ports line up with the opening.
     verify: Written from the case listing; replace with the steps from Waveshare's leaflet once the test case arrives.
   - id: m01-s06
@@ -127,11 +156,18 @@ guide:
     minutes: 5
     parts: [m01-stand, m01-speaker, m01-bt-speaker, m01-mounting]
     text: >-
-      Screw the little tripod into the round threaded hole on the back. Then the sound. A USB speaker plugs into any
-      USB port. A Bluetooth speaker your grown-up already paired only needs its own power (some, like KiwiCo's,
-      play only while plugged in, so give it a USB cable and a charger): it joins the computer by itself a little
-      after the computer starts. Set the speaker beside the screen, or stick it to the back with a strip. Keep the
-      rest of the strips: each new mission mounts a module on the back.
+      Your box may have a stand and a speaker in it. If not, look around the house: a spare one could have a new job.
+    do:
+    - >-
+      Stand: if there's a tripod in the box, screw it into the round threaded hole on the back. Or use a spare stand you
+      have at home.
+    - "USB speaker: plug it into any USB port."
+    - >-
+      Bluetooth speaker: a grown-up pairs it once, before build day. After that it joins by itself, a little after the
+      computer starts. If it only plays while it's plugged in, give it its own charger.
+    - >-
+      No speaker in the box? Find one that can stay with Command Center for good. The screen has no sound of its own,
+      so without a speaker the alarm is silent.
     check: The screen stands on its own without tipping.
     verify: >-
       A Bluetooth speaker has been seen joining by itself after the computer restarted, with one speaker on one
@@ -143,10 +179,13 @@ guide:
     parts: [m01-power]
     features: [setup-screen]
     text: >-
-      Plug the power supply into the wall, then into the computer. The first start takes a couple of minutes.
-      On the setup screen, a grown-up types your ZIP code (it stays on Command Center), the times your kid is
-      usually outside (bus, recess, walk home), and whether they run cold or warm. Then the kid types the Mission 1
-      code from the front of the mission book, and Sky Command wakes up.
+      Now it gets its own spot, plugged in for good.
+    do:
+    - Plug the power supply into the wall, then into the computer. The first start takes a couple of minutes.
+    - "Grown-up: type your ZIP code (it stays on Command Center) and choose a 4-digit grown-up PIN."
+    - >-
+      Grown-up: set the times your kid is usually outside (bus, recess, walk home), and whether they run cold or warm.
+    - "Kid: type the Mission 1 code (it's in the mission book, with this step), then tap GO. Sky Command wakes up."
     check: After the code, Command Center shows the Sky Command card.
   - id: m01-s08
     title: Check the sky against the real sky
@@ -154,10 +193,15 @@ guide:
     minutes: 5
     features: [moon-phases, planets-tonight, space-station-passes, nasa-picture]
     text: >-
-      Tap Sky Command. Look at today's moon: is it waxing (growing, lit on the right) or waning (shrinking, lit on
-      the left)? Tonight, go outside and check. Then tap NASA's picture to open it, and tap or pinch to look closer.
-      Close it, and the moon row appears. Tap that to see five weeks of sky, and tap any day to learn about that
-      night; rockets and shooting stars mark launches and meteor showers.
+      Each thing you try adds the next one to the screen.
+    calendar_marks: true
+    do:
+    - >-
+      Tap Sky Command. Look at today's moon: is it waxing (growing, lit on the right) or waning (shrinking, lit on the
+      left)?
+    - Tap NASA's picture to open it. Tap or pinch to look closer, then close it. The moon row appears.
+    - Tap the moon row to see five weeks of sky. Tap any day to learn about that night.
+    - Tonight, go outside with a grown-up and check the real moon against the screen.
     check: The moon on screen matches the moon in the sky, and the calendar shows five weeks with today outlined.
     bench: [test_moon_row_teaches_phase_names, test_calendar_is_always_five_weeks, test_planets_and_space_station, test_nasa_picture_parses]
   - id: m01-s09
@@ -166,11 +210,15 @@ guide:
     minutes: 5
     features: [sunrise-alarm, alarm-settings, alarm-message]
     text: >-
-      Once you've seen the sky calendar, an Alarm button appears on the home screen. Pick any wake-up time, for
-      school days, weekends or both, and a wake-up sound. Ten minutes before it, the screen glows from night to
-      morning colors and a soft sound gets louder. At your time it rings, louder every 30 seconds, until you tap
-      Silence. Tap the message box to choose what it says when it rings. Try it with a time two minutes from now.
-    check: The screen starts glowing 10 minutes early, the alarm rings at the time you set, and Silence stops it.
+      Once you've seen the sky calendar, an Alarm button appears on the home screen. Before an alarm rings, the screen
+      glows like a sunrise and a soft sound starts: 10 minutes before, or whatever you choose.
+    do:
+    - Tap Alarm. For a first try, set a time a few minutes from now, and turn on today's day.
+    - Pick a wake-up sound, and how long the sunrise glow lasts.
+    - Tap the message box and type what the screen says when it rings.
+    - Let it ring. It gets louder every 30 seconds until you tap Silence.
+    - Now set your real wake-up time, for school days, weekends or both.
+    check: The screen glows, the alarm rings at the time you set, and Silence stops it.
     bench: [test_alarm_any_time_with_glow]
   - id: m01-s10
     title: Gear up, and look out tonight
@@ -178,10 +226,13 @@ guide:
     minutes: 2
     features: [gear-up, tonights-one-thing, your-window]
     text: >-
-      Silencing your first alarm earns your first star, and the rest of Command Center appears. Look at the top of
-      the home screen: it shows what to wear outside today. After an alarm, the wake-up screen says it again with
-      the reason (cold at bus time, rain after school). Below the moon, Tonight picks one thing to look for this
-      evening. Tap it to see which way to look, and to find out which way your window faces.
+      Silencing your first alarm earns your first star, and the rest of Command Center appears.
+    do:
+    - >-
+      Look at the top of the home screen: it shows what to wear outside. After an alarm, the wake-up screen says why
+      (cold at bus time, rain after school).
+    - Tap Tonight, below the moon. It picks one thing to look for this evening, and which way to look.
+    - On the same screen, find out which way your window faces, using the Sun or the Moon.
     check: The gear chip matches what the weather app says you'd need.
     bench: [test_gear_up_rules, test_gear_up_from_forecast]
 levels:
@@ -204,7 +255,7 @@ levels:
     features: [nasa-picture, moon-phases]
     bench: [test_l1_tour_task]
   - id: m01-l1-alarm
-    text: Set an alarm on the alarm screen, then silence it when it rings. Try a time two minutes from now.
+    text: Set an alarm on the alarm screen, then silence it when it rings. Try a time a few minutes from now.
     evidence: device
     features: [alarm-settings, sunrise-alarm]
     bench: [test_l1_alarm_task]

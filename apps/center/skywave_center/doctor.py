@@ -185,7 +185,7 @@ def _sinks(text: str) -> list[tuple[bool, str, str]]:
 
 def find_speaker(h: Host, sinks: list, mac: str | None = None) -> tuple | None:
     """The speaker among the sound outputs: a USB one or a Bluetooth one. Many show only the product's name
-    ("Pebbles Analog Stereo", "KiwiCo Speaker"), so an output that is not the built-in HDMI is asked what it is: a USB
+    ("Pebbles Analog Stereo", "Kids Speaker"), so an output that is not the built-in HDMI is asked what it is: a USB
     one is named alsa_output.usb-... underneath and a Bluetooth one bluez_output.... A speaker with "usb" in its name
     is taken at its word. When a Bluetooth speaker was paired (`mac`), its output is the one that counts: a USB headset
     plugged in beside it must not take the alarm."""

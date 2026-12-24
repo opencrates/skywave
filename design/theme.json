@@ -4,7 +4,7 @@
   "slug": "skywave",
   "prefix": "sw",
   "about": "Daytime sky and signal orange for the kid page, night blue for the grown-ups' heroes, and the radar teal and sun yellow of Command Center's screen, on the Open Crates foundation.",
-  "mark": "<path d=\"M3 15.5c3-6 6-6 9 0s6 6 9 0\"/><path d=\"M12 5v4.5\"/><circle cx=\"12\" cy=\"3.4\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/>",
+  "mark": "<path d=\"M2.5 12c3.2 9.3 6.3 9.3 9.5 0s6.3-9.3 9.5 0\"/><path d=\"M16.75 10.5Q17.25 13.1 19.85 13.6Q17.25 14.1 16.75 16.7Q16.25 14.1 13.65 13.6Q16.25 13.1 16.75 10.5z\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M6.8 6.7A2.58 2.58 0 1 0 10.43 10.33A3.06 3.06 0 1 1 6.8 6.7z\" fill=\"currentColor\" stroke=\"none\"/>",
   "palette": {
     "sky-50": "#EEF4FB",
     "sky-100": "#E3ECF7",

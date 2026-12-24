@@ -23,6 +23,7 @@ from opencrate.review import review_source as _review_source
 from opencrate.review import with_review_loader as _with_review_loader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_art  # noqa: E402  (the mission books' drawings)
 import lid  # noqa: E402  (the lid pieces and the short links, tools/lid.py)
 from theme import SITE, THEME, with_theme  # noqa: E402  (the design system on every page; see tools/theme.py)
 from opencrate import design  # noqa: E402
@@ -174,7 +175,7 @@ def mission_page(m, parts, features, version, software: dict | None = None) -> s
             badges.append(f'<span class="oc-tag oc-tag--warn">Software coming: {e("; ".join(coming))}</span>')
         steps.append(f"""<div class="oc-card step" id="{st['id']}"><div class="num-circle">{i}</div><div>
 <h3>{e(st['title'])}</h3><div class="meta">{e(WHO.get(st['who'], st['who']))} · about {st['minutes']} min · step {e(st['id'])}</div>
-{f'<div class="chips">{chips}</div>' if chips else ''}<p>{e(st['text'])}</p>
+{f'<div class="chips">{chips}</div>' if chips else ''}<p>{e(st['text'])}</p>{actions(st)}{step_art(st)}
 <div class="photo">Photo from the test build goes here</div>
 <div class="check"><b>Check it works:</b> {e(st['check'])}</div>
 <div class="badges">{''.join(badges)}</div>
@@ -199,7 +200,7 @@ def lid_page(m, missions) -> str:
     n, ico = m["mission"], icons()
     tagline = first_sentence(m["page"]["pitch"])
     frames = "".join(f'<div class="sheet"><div class="frame"><i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>{piece}</div></div>'
-                     for piece in (lid.inside(m, missions, ico, tagline), lid.outside(m, patch_svg(m), ico.get("logo", ""), tagline)))
+                     for piece in (lid.inside(m, missions, ico, tagline), lid.outside(m, patch_svg(m, cut=False), ico.get("logo", ""), tagline)))
     where = ("the step-by-step build guide" if lid.has_steps(m)
              else "this mission's tile on the kid page, until its build guide is written (the short link then moves by itself)")
     body = f"""<div class="top"><div><span class="oc-eyebrow">Mission {n} · Box {n} of 12</span><h1>{e(m['name'])}: lid pieces</h1></div></div>
@@ -255,6 +256,39 @@ def software_page(sw: dict, version: str) -> str:
     return page(f"{sw['title']} · Skywave guide", body, css=SOFTWARE_CSS)
 
 
+def actions(st) -> str:
+    """A step's single actions, each with a box to tick. {"head": "..."} starts a new group."""
+    out, opened = "", False
+    for x in st.get("do", []):
+        head = isinstance(x, dict)
+        if head or not opened:
+            out += ("</ul>" if opened else "") + (f"<h4>{e(x['head'])}</h4>" if head else "") + '<ul class="boxes">'
+            opened = True
+        if not head:
+            out += f"<li>{e(x)}</li>"
+    return out + ("</ul>" if opened else "")
+
+
+def step_art(st) -> str:
+    """The drawing or the key a step asks for."""
+    out = f'<div class="art-box">{book_art.ART[st["diagram"]]()}</div>' if st.get("diagram") else ""
+    return out + (calendar_key() if st.get("calendar_marks") else "")
+
+
+CALENDAR_KEY = [("best", "Sparkle: one of the best nights for stars. The sky should be clear, with little moonlight."),
+                ("maybe", "Outline sparkle: little moonlight, but it's too early to know about clouds."),
+                ("cloudy", "Cloud: little moonlight, but clouds are forecast."),
+                ("rocket", "Rocket: a launch that day."), ("meteor", "Shooting star: a meteor shower's best night.")]
+
+
+def calendar_key() -> str:
+    """What the sky calendar's marks mean, with the marks themselves taken from Command Center's screen code."""
+    js = (ROOT / "apps/center/ui/app.js").read_text()
+    svg = {k: re.search(rf"^  {k}: `(<svg.*?</svg>)`", js, re.M)[1] for k, _ in CALENDAR_KEY}
+    return ('<div class="key"><h4>What the marks on a day mean</h4><ul>'
+            + "".join(f"<li>{svg[k]}<span>{e(words)}</span></li>" for k, words in CALENDAR_KEY) + "</ul></div>")
+
+
 EVIDENCE = {"device": "Command Center checks it", "checked": "Checked against the real sky",
             "predict": "The kid predicts first, then the sky is checked", "honor": "On the kid's honor"}
 STAR = ('<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 '
@@ -288,9 +322,9 @@ def icons() -> dict[str, str]:
             for name, vb, attrs, body in re.findall(r'<symbol id="i-([\w-]+)" viewBox="([^"]+)"([^>]*)>(.*?)</symbol>', tpl, re.S)}
 
 
-# Patches are pointy-top hexagons, so cut-out patches glued side by side tile like a honeycomb. Every patch, slot
-# and patch back shares one shape: HEX_H tall and HEX_W wide (the hexagon's width is its height times sqrt(3)/2).
-HEX_H, HEX_W = 1.4, round(1.4 * 3 ** .5 / 2, 4)      # inches
+# Patches are pointy-top hexagons, all one size, so cut-out patches fit together on a wall. It's the biggest that fits a
+# book page with room for a home printer's margins: HEX_W wide and HEX_H tall (a hexagon's width is its height x sqrt(3)/2).
+HEX_W, HEX_H = 4.9, round(4.9 * 2 / 3 ** .5, 4)       # inches
 HEX_VB = "0 0 173.2 200"                              # the same ratio, in the SVG's own units
 
 
@@ -301,32 +335,26 @@ def hex_points(r: float) -> str:
                     for a in (-90, -30, 30, 90, 150, 210))
 
 
-def hex_outline() -> str:
-    """An empty dashed hexagon: a slot to glue a patch into, or the back of a patch."""
-    return (f'<svg class="hex" viewBox="{HEX_VB}" aria-hidden="true"><polygon points="{hex_points(98.5)}" fill="none" '
-            f'stroke="#889" stroke-width="2" stroke-dasharray="6 5"/></svg>')
-
-
-def patch_svg(m, size: str = "100%", colour: bool = True) -> str:
-    """A hexagonal mission patch: icon, name and number, to color in, and cut out along the dashed outer edge, which
-    is the same size as a collection slot."""
+def patch_svg(m, size: str = "100%", colour: bool = True, cut: bool = True) -> str:
+    """A hexagonal mission patch: icon, name and number, to color in. With `cut`, a dashed outer edge to cut along."""
     icon = icons().get(m["icon"], "")
     fill = m["color"] if colour else "none"
+    edge = 'stroke="currentColor" stroke-width="2" stroke-dasharray="6 5"' if cut else 'stroke="none"'
     return f"""<svg class="patch" viewBox="{HEX_VB}" width="{size}" aria-hidden="true">
-<polygon points="{hex_points(98.5)}" fill="{fill}" fill-opacity="{.18 if colour else 0}" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5"/>
+<polygon points="{hex_points(98.5)}" fill="{fill}" fill-opacity="{.18 if colour else 0}" {edge}/>
 <polygon points="{hex_points(86)}" fill="none" stroke="currentColor" stroke-width="2.5"/>
 <g transform="translate(50.6 40) scale(3)" color="currentColor">{icon}</g>
 <text x="86.6" y="138" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="16" fill="currentColor">{e(m['name'].upper())}</text>
 <text x="86.6" y="157" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">MISSION {m['mission']}</text></svg>"""
 
 
-def chunk(items: list, size, budget: int) -> list[list]:
-    """Group items into pages so each page's text stays under a budget (a half-letter page holds about 1,300
-    characters of step text at the book's type size)."""
+def chunk(items: list, size, budget: int, alone=lambda it: False) -> list[list]:
+    """Group items into pages so each page's text stays under a budget. An item that stands `alone` gets its own page
+    (its drawing goes on the next one)."""
     pages, cur, used = [], [], 0
     for it in items:
         n = size(it)
-        if cur and used + n > budget:
+        if cur and (used + n > budget or alone(it) or alone(cur[-1])):
             pages.append(cur)
             cur, used = [], 0
         cur.append(it)
@@ -338,45 +366,62 @@ def book_pages(m, parts, all_missions) -> list[str]:
     """The mission book's pages in reading order, each one half a sheet of letter paper (5.5 x 8.5 in)."""
     n, g = m["mission"], m["guide"]
     box = [r for pm in parts["missions"] if pm["mission"] == n for r in pm["rows"] if r.get("kind") == "part"]
+    maybe = [r["name"] for r in box if r.get("id") in g.get("maybe_at_home", [])]
+    sure = [r["name"] for r in box if r["name"] not in maybe]
+    ticks = lambda names: f"<ul class='boxes'>{''.join(f'<li>{e(x)}</li>' for x in names)}</ul>"
+    lists = f"<h2>What's in the box</h2>{ticks(sure)}"
+    if maybe:
+        lists += f"<h3>In the box, or already at home</h3>{ticks(maybe)}"
+    if g.get("from_home"):
+        lists += f"<h3>From around the house</h3>{ticks(g['from_home'])}"
     pages = [f"""<div class="cover"><span class="oc-eyebrow">Skywave · Mission {n} · {e(m['freq'])}</span><h1>{e(m['name'])}</h1>
-<p class="oc-lede">My mission book</p><div class="cover-patch">{patch_svg(m)}</div><p class="who">This book belongs to: ____________________</p></div>""",
+<p class="oc-lede">My mission book</p><div class="cover-patch">{patch_svg(m, cut=False)}</div><p class="who">This book belongs to: ____________________</p></div>""",
              f"""<h2>Before build day</h2><p class="small"><b>For your grown-up ({e(prep_time(m))}).</b> {e(g.get('grown_up_prep', ''))}</p>
-<h2>What's in the box</h2><ul class="boxes">{''.join(f'<li>{e(r["name"])}</li>' for r in box)}</ul>
-<p class="small">Tick each one off as you lay it on the table.</p>"""]
-    if m.get("unlock"):
+{lists}"""]
+    code_at = code_step(m)
+    if m.get("unlock") and code_at is None:
         pages.append(unlock_page(m))
     steps = list(enumerate(g["steps"], 1))
-    for group in chunk(steps, lambda st: len(st[1]["text"]) + len(st[1]["check"]) + 160, 1300):
+
+    def size(item) -> int:                              # how much of a page a step takes, in characters of text
+        st = item[1]
+        acts = sum(len(x["head"] if isinstance(x, dict) else x) + 40 for x in st.get("do", []))
+        return len(st["text"]) + len(st["check"]) + 160 + acts + (550 if st.get("calendar_marks") else 0) + (500 if code_at and st.get("id") == code_at else 0)
+    for group in chunk(steps, size, 1900, alone=lambda item: item[1].get("diagram")):
         pages.append("".join(f"""<div class="bstep"><b class="num">{i}</b><div><h3>{e(st['title'])}</h3>
-<p class="meta">{e(WHO.get(st['who'], st['who']))} · about {st['minutes']} min</p><p>{e(st['text'])}</p>
-<p class="check">☐ <b>Check it works:</b> {e(st['check'])}</p></div></div>""" for i, st in group))
+<p class="meta">{e(WHO.get(st['who'], st['who']))} · about {st['minutes']} min</p><p>{e(st['text'])}</p>{actions(st)}
+<p class="check">☐ <b>Check it works:</b> {e(st['check'])}</p>{calendar_key() if st.get('calendar_marks') else ''}</div></div>{unlock_page(m) if code_at and st.get('id') == code_at else ''}""" for i, st in group))
+        pages += [f'<h2>Step {i}: the picture</h2>{step_art(st)}' for i, st in group if st.get("diagram")]      # the facing page
     for lv in m.get("levels") or []:
         pages.append(f"""<div class="b-level"><div class="lv-top">{STAR}<div><span class="oc-eyebrow">Level {lv['level']}</span><h2>{e(lv['name'])}</h2></div></div>
 <p>{e(lv['summary'])}</p><p class="date">Date I earned this star: ______________</p>
 <ul class="boxes">{''.join(f'<li>{e(t["text"])}</li>' for t in lv['tasks'])}</ul>
 <p class="small">{'All three on build day.' if lv['level'] == 1 else 'Any two earn the star.'} Color in the star when Command Center lights it up.</p></div>""")
-    rows = "".join("<tr><td></td><td></td><td></td><td></td><td class='pts'>ground · low · half · high · up</td></tr>" for _ in range(9))
+    rows = "".join("<tr><td></td><td></td><td></td><td></td><td class='pts'>ground · low · half · high · up</td></tr>" for _ in range(13))
     notes = f"""<h2>Field notes</h2><p class="small">Take this outside. Write down when you looked, then log it on Command Center tonight or tomorrow morning. The sun sets in the west.</p>
 <table><thead><tr><th>Date</th><th>Time</th><th>What I saw</th><th>Facing</th><th>How high (circle)</th></tr></thead><tbody>{rows}</tbody></table>"""
-    pages += [notes, notes]
-    if n == 1:
-        # Mission 1's inside back cover collects every mission's patch; its own is printed there, to color in
-        # a honeycomb: rows of three, every other row shifted half a patch, so the glued patches fit edge to edge
-        slots = "".join(f'<div class="slot" style="left:{(i % 3 + (i // 3 % 2) / 2) / 3.5 * 100:.3f}%;top:{i // 3 * .75 / 3.25 * 100:.3f}%">'
-                        f'{slot(x)}</div>' for i, x in enumerate(all_missions))
-        end = [f'<h2>My patch collection</h2><p class="small">Each mission book ends with its patch. Cut it out and glue it here: '
-               f'the hexagons fit together like a honeycomb.</p><div class="slots">{slots}</div>',
-               f'<div class="cover back"><h2>Skywave</h2><p class="small">A radio lab that levels up. Twelve missions, one Command Center.</p></div>']
-    else:
-        # the patch is on the back cover; the page behind it is the patch's back, so cutting it out loses nothing
-        # the patch is a collection slot's size, at the same height on both pages, so its back lines up with it
-        end = [f'<h2>Mission {n} complete</h2><p class="small">The hexagon below is the back of your patch.</p>'
-               f'<div class="patch-spot back">{hex_outline()}<p>Mission {n}<br>Earned<br>______</p></div>',
-               f'<div class="cover back"><h2>{e(m["name"])}</h2><p class="small">Cut out your patch along the dashed line and glue it '
-               f'into the patch collection at the back of your Mission 1 book.</p></div><div class="patch-spot">{patch_svg(m, "100%")}</div>']
+    pages.append(notes)
+    # the patch fills the back cover; cutting it out goes through this page too, so it only holds what's read before
+    end = [f"""<h2>Build with your patches</h2><p>A patch can be more than paper. All you need is glue, toothpicks and some cardboard your grown-up says you can cut.</p>
+{book_art.ideas()}
+<p class="small"><b>With a grown-up:</b> cardboard is tough to cut, and toothpicks are sharp. Snip off any points that stick out.</p>
+<p><b>Puzzle:</b> can you join patches into a ball, using only hexagons? Look closely at a soccer ball for a clue.</p>""",
+           f"""<h2>Your mission patch</h2><p>It's on the back cover, and it's yours once you finish Mission {n}.</p>
+<ol><li>Read this page first: the scissors go through it too.</li><li>Color the patch in, if you like.</li>
+<li>Cut along the dashed line. For a stiff one, glue it to cardboard first: see the page beside this one.</li><li>Put it on your wall. Ask your grown-up what to stick it up with.</li></ol>
+<h3>Every patch fits with every other</h3><p>There are {len(all_missions)}, one for each mission. Here are some ways your wall could grow. What else can you think of?</p>
+{book_art.walls(all_missions)}""",
+           f"""<div class="patch-spot">{patch_svg(m)}</div><p class="back-line small">Cut along the dashed line. Before you do, see the two pages inside.<br>Mission {n} of {len(all_missions)} · opencrates.org/skywave</p>"""]
     while (len(pages) + len(end)) % 4:
         pages.append('<h2>Notes</h2><div class="lines"></div>')            # a booklet needs a multiple of 4 pages
     return pages + end
+
+
+def code_step(m) -> str | None:
+    """The step where Mission 1's code is typed, so the book prints the code right there. Later missions' codes are typed
+    before the build starts."""
+    ids = [st.get("id") for st in m["guide"].get("steps") or [] if "setup-screen" in st.get("features", [])]
+    return ids[0] if ids else None
 
 
 def unlock_page(m) -> str:
@@ -385,24 +430,15 @@ def unlock_page(m) -> str:
     u = m["unlock"]
     digits = "".join(f"<b>{e(d)}</b>" for d in u["code"])
     if m["mission"] == 1:
-        return (f"""<h2>Your mission code</h2><p>This wakes Command Center up. Keep it for the end of build day, when it is built and your grown-up has done setup.</p>
+        return (f"""<div class="code-here"><h2>Your mission code</h2>
 <div class="unlock-code" aria-label="Mission 1 unlock code">{digits}</div>
-<p class="small">Where the number comes from: {e(u['why'])}.</p>
-<ol class="small"><li>Type the number on the pad on the screen, then tap <b>GO</b>.</li>
-<li>Sky Command wakes up. Tap it and look around: each thing you try adds the next.</li></ol>""")
+<p class="small">Where the number comes from: {e(u['why'])}.</p></div>""")
     return (f"""<h2>Your mission code</h2><p>You've read the plan. Now wake up Mission {m['mission']}.</p>
 <div class="unlock-code" aria-label="Mission {m['mission']} unlock code">{digits}</div>
 <p class="small">Where the number comes from: {e(u['why'])}.</p>
 <ol class="small"><li>On Command Center, tap a locked mission patch and type the number on the pad.</li>
 <li>The {e(m['name'])} tile wakes up, then waits. It won't look for anything yet.</li>
 <li>Build. When you reach the plug-in step, tap <b>Plugged in</b> on the tile and Command Center checks for your hardware.</li></ol>""")
-
-
-def slot(x) -> str:
-    """One hexagon in Mission 1's patch collection: its own patch printed to color in, the rest to glue."""
-    if x["mission"] == 1:
-        return patch_svg(x, colour=False)
-    return f"{hex_outline()}<span>Glue your Mission {x['mission']} patch here</span>"
 
 
 def booklet_order(n: int) -> list[tuple[int, int]]:
@@ -433,34 +469,50 @@ def book_page(m, parts=None, all_missions=None) -> str:
 <p><button class="oc-btn" type="button" onclick="print()">Print</button></p></div>"""
     script = """<script>for (const r of document.querySelectorAll('[name=mode]')) r.addEventListener('change', () => { document.body.dataset.mode = r.value; });</script>"""
     body = f'{how}<div class="screen-pages noprint">{screen}</div><div class="print-booklet">{booklet}</div><div class="print-single">{single}</div>{script}'
-    return page_html(f"Mission {m['mission']}: {m['name']} mission book · Skywave", body)
+    return page_html(f"Mission {m['mission']}: {m['name']} mission book · Skywave", body, m["color"])
 
 
-def page_html(title, body):
+def page_html(title, body, color):
     return (page(title, body, css=BOOK_CSS, patterns=("build-guide", "mission-book"))
-            .replace('<div class="wrap">', '<div class="wrap book ocp-book">', 1))
+            .replace('<div class="wrap">', f'<div class="wrap book ocp-book" style="--mission:{e(color)}">', 1))
 
 
 BOOK_CSS = """
 /* Skywave's own book pieces, on the shared mission-book pattern: the patch, the unlock code, the levels. Paper stays
    paper in dark mode, so these use the print-* tokens. */
-@media (max-width:600px){.ocp-book .screen-pages .cover{grid-template-columns:minmax(0,1fr)}.ocp-book .screen-pages .cover-patch{max-width:100%}.ocp-book .screen-pages .slots{width:100%}}
+@media (max-width:600px){.ocp-book .screen-pages .cover{grid-template-columns:minmax(0,1fr)}.ocp-book .screen-pages .cover-patch{max-width:100%}}
 .ocp-book .cover{display:grid;justify-items:center;text-align:center;gap:.08in;padding-top:.3in}.ocp-book .cover-patch{width:3.2in;color:var(--oc-print-ink)}
-.ocp-book .cover .who{margin-top:.25in}.ocp-book .cover.back{padding-top:2.5in}
+.ocp-book .cover .who{margin-top:.25in}
 .ocp-book .unlock-code{display:flex;gap:min(.1in,1.5vw);justify-content:center;margin:.2in 0}
 .ocp-book .unlock-code b{font:var(--oc-weight-bold) clamp(18px,7vw,.5in) var(--oc-font-mono);border:var(--oc-border-thick) solid var(--oc-print-ink);border-radius:6px;padding:.05in min(.12in,1.5vw)}
 .ocp-book .lv-top{display:flex;gap:.12in;align-items:center}.ocp-book .b-level .star{width:.9in;height:.9in;color:var(--oc-print-ink)}
-.ocp-book .slots{position:relative;width:calc(3.5 * HEXW);max-width:100%;aspect-ratio:calc(3.5 * HEXWN) / calc(3.25 * HEXHN);margin:.15in auto 0}
-.ocp-book .slot{position:absolute;width:calc(100% / 3.5);height:calc(100% / 3.25);display:grid;place-items:center;text-align:center;font-size:7.5pt;color:var(--oc-print-ink)}
-.ocp-book .slot>svg,.ocp-book .patch-spot>svg{position:absolute;inset:0;width:100%;height:100%}.ocp-book .slot span{position:relative;max-width:65%}
-.ocp-book .patch-spot{position:absolute;top:4.6in;left:calc(50% - HEXW / 2);width:HEXW;height:HEXH;color:var(--oc-print-ink)}
-.ocp-book .patch-spot.back{display:grid;place-items:center;text-align:center;font-size:9pt;font-weight:var(--oc-weight-bold)}.ocp-book .patch-spot.back p{position:relative}
+.ocp-book .patch-spot{position:absolute;top:.55in;left:calc(50% - HEXW / 2);width:HEXW;height:HEXH;color:var(--oc-print-ink)}.ocp-book .patch-spot>svg{width:100%;height:100%}
+.ocp-book .back-line{position:absolute;left:.45in;right:.45in;top:6.75in;text-align:center}
+.ocp-book .page ol{margin:.06in 0;padding-left:.25in}.ocp-book .page ol li{margin:.04in 0}.ocp-book .page h2+h3,.ocp-book .page .boxes+h3{margin-top:.12in}
+.ocp-book .page h4{font-size:10.5pt;margin:.09in 0 .02in}.ocp-book .bstep .boxes{font-size:10pt;line-height:1.3}
+.ocp-book .code-here{border:var(--oc-border-thick) dashed var(--oc-print-line);border-radius:10px;padding:.02in .15in .08in;text-align:center;margin-top:.1in}
+.ocp-book .key ul{list-style:none;margin:0;padding:0}.ocp-book .key li{display:grid;grid-template-columns:.3in 1fr;gap:.08in;align-items:center;font-size:10pt;margin:.05in 0}.ocp-book .key svg{width:.27in;height:.27in}
+.ocp-book .art{width:4.6in;height:7in;display:block;color:var(--oc-print-ink)}
+.ocp-book .walls{display:grid;grid-template-columns:1fr 1fr;gap:.12in .2in;margin-top:.1in}.ocp-book .walls figure{margin:0;text-align:center}.ocp-book .walls svg{width:100%;height:1.62in;color:var(--oc-print-ink)}.ocp-book .walls figcaption{font-size:9.5pt;font-weight:var(--oc-weight-bold)}
+.ocp-book .ideas{gap:.1in .25in}.ocp-book .ideas svg{height:1.35in}.ocp-book .ideas p{font-size:9.5pt;line-height:1.3;text-align:left;margin:.02in 0 0}
+.ocp-book td.pts{text-align:center;vertical-align:middle;font-size:8pt}.ocp-book th{background:color-mix(in srgb,var(--mission) 12%,var(--oc-print-paper))}
+/* color from the mission, always as an outline or a light tint: it's printed on a home inkjet, and dark areas soak the paper */
+.ocp-book .bstep .num{background:color-mix(in srgb,var(--mission) 18%,var(--oc-print-paper));border:2px solid var(--mission);color:var(--oc-print-ink);box-sizing:border-box}
+.ocp-book .bstep .check{background:color-mix(in srgb,var(--mission) 11%,var(--oc-print-paper))}.ocp-book .boxes li::before{border-color:var(--mission)}
+.ocp-book .page h2{padding-bottom:.03in;border-bottom:2.5px solid color-mix(in srgb,var(--mission) 55%,var(--oc-print-paper))}.ocp-book .code-here h2,.ocp-book .b-level h2{border:0}
+.ocp-book .code-here{border-color:var(--mission)}.ocp-book .unlock-code b{border-color:var(--mission);background:color-mix(in srgb,var(--mission) 8%,var(--oc-print-paper))}
+.ocp-book .key svg,.ocp-book .b-level .star{color:var(--mission)}.ocp-book .b-level .star path{fill:color-mix(in srgb,var(--mission) 10%,var(--oc-print-paper))}
+@media (max-width:600px){.ocp-book .screen-pages .art{width:100%;height:auto}.ocp-book .screen-pages .patch-spot{position:static;width:100%;height:auto}.ocp-book .screen-pages .back-line{position:static}}
 """
 BOOK_CSS = (BOOK_CSS.replace("HEXWN", str(HEX_W)).replace("HEXHN", str(HEX_H))
             .replace("HEXW", f"{HEX_W}in").replace("HEXH", f"{HEX_H}in"))        # the patch's size, from HEX_H
 LEVEL_CSS = """
 .level .lv-head{display:flex;gap:var(--oc-space-3);align-items:center}.level .star{width:40px;height:40px;color:var(--oc-accent-ink)}
 .tasks{padding-left:var(--oc-space-5);margin:var(--oc-space-2) 0 0}.tasks li{margin:var(--oc-space-2) 0}
+.step h4{margin:var(--oc-space-3) 0 0}.step .boxes{list-style:none;padding:0;margin:var(--oc-space-2) 0}.step .boxes li{position:relative;padding-left:28px;margin:var(--oc-space-2) 0}
+.step .boxes li::before{content:"";position:absolute;left:0;top:.3em;width:14px;height:14px;border:2px solid currentColor;border-radius:3px}
+.step .art{width:100%;max-width:560px;height:auto;display:block;background:var(--oc-print-paper);color:var(--oc-print-ink);border-radius:12px;padding:12px;box-sizing:border-box}
+.step .key ul{list-style:none;padding:0;margin:var(--oc-space-2) 0}.step .key li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:center;margin:var(--oc-space-2) 0}.step .key svg{width:26px;height:26px}
 """
 
 

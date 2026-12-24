@@ -342,3 +342,16 @@ test("Sky Command's calendar puts a sparkle on the clear, dark nights", async ({
   await expect(page.locator("#fsPop .cal-key")).toContainText("Clear and dark: best for stars");
   await page.screenshot({ path: "test-results/kid-sky-calendar.png" });
 });
+
+test("nothing in the printed mission book runs off its page", async ({ page }) => {
+  await page.goto("/guide/m01-book.html");
+  await page.emulateMedia({ media: "print" });
+  const over = await page.evaluate(() => [...document.querySelectorAll(".print-booklet .page")].flatMap(p => {
+    const r = p.getBoundingClientRect(), folio = p.querySelector(".folio").getBoundingClientRect().top;
+    return [...p.querySelectorAll("p, li, h2, h3, h4, td, svg, figcaption")].filter(el => {
+      const b = el.getBoundingClientRect();
+      return b.width && (b.bottom > folio + 1 || b.right > r.right - 20 || b.left < r.left + 20);
+    }).map(el => `page ${p.dataset.page}: ${(el.textContent || el.tagName).trim().slice(0, 40)}`);
+  }));
+  expect(over).toEqual([]);
+});

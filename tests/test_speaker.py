@@ -11,16 +11,16 @@ from skywave_center import doctor, speaker
 MAC = "AA:BB:CC:DD:EE:01"
 OTHER = "AA:BB:CC:DD:EE:02"
 
-SCAN = f"""[NEW] Device {MAC} KiwiCo Speaker
+SCAN = f"""[NEW] Device {MAC} Kids Speaker
 [NEW] Device {OTHER} Someone's Phone
 [NEW] Device 11-22-33-44-55-66 11-22-33-44-55-66
 [CHG] Device {OTHER} RSSI: -60
 """
-KNOWN = f"Device {MAC} KiwiCo Speaker\nDevice 00:11:22:33:44:55 Old Headset\n"
+KNOWN = f"Device {MAC} Kids Speaker\nDevice 00:11:22:33:44:55 Old Headset\n"
 WPCTL_BT = """Audio
  ├─ Sinks:
  │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]
- │      77. KiwiCo Speaker                      [vol: 0.50]
+ │      77. Kids Speaker                      [vol: 0.50]
  │
  ├─ Sources:
 """
@@ -42,7 +42,7 @@ class Bt(doctor.Host):
         if cmd[:2] == ["bluetoothctl", "devices"]:
             return 0, self.devices_out
         if cmd[:2] == ["bluetoothctl", "info"]:
-            return 0, f"Device {cmd[2]} (public)\n\tName: KiwiCo Speaker\n\tConnected: {'yes' if self.connected else 'no'}\n"
+            return 0, f"Device {cmd[2]} (public)\n\tName: Kids Speaker\n\tConnected: {'yes' if self.connected else 'no'}\n"
         if cmd[:2] == ["bluetoothctl", "connect"] and self.connect_works:
             self.connected = True
             return 0, "Connection successful"
@@ -94,8 +94,8 @@ GOOD = {"default-agent": ["Agent registered", "Default agent request successful"
 
 
 def test_devices_are_read_from_scan_lines_and_nameless_ones_are_left_out():
-    assert speaker.parse_devices(SCAN) == {MAC: "KiwiCo Speaker", OTHER: "Someone's Phone"}
-    assert speaker.parse_devices(KNOWN) == {MAC: "KiwiCo Speaker", "00:11:22:33:44:55": "Old Headset"}
+    assert speaker.parse_devices(SCAN) == {MAC: "Kids Speaker", OTHER: "Someone's Phone"}
+    assert speaker.parse_devices(KNOWN) == {MAC: "Kids Speaker", "00:11:22:33:44:55": "Old Headset"}
     assert speaker.parse_devices("nothing here\nDevice not-a-mac Name\n") == {}
     coloured = f"\x1b[0;92m[NEW]\x1b[0m Device {MAC} Coloured Speaker\r\n"                # bluetoothctl paints its tags
     assert speaker.parse_devices(coloured) == {MAC: "Coloured Speaker"}
@@ -107,24 +107,24 @@ def test_devices_are_read_from_scan_lines_and_nameless_ones_are_left_out():
 def test_scan_unblocks_powers_on_scans_and_adds_the_devices_already_known(tmp_path):
     h = Bt(tmp_path)
     got = speaker.scan(h, seconds=5)
-    assert got == {MAC: "KiwiCo Speaker", OTHER: "Someone's Phone", "00:11:22:33:44:55": "Old Headset"}
+    assert got == {MAC: "Kids Speaker", OTHER: "Someone's Phone", "00:11:22:33:44:55": "Old Headset"}
     assert h.cmds == [["rfkill", "unblock", "bluetooth"], ["bluetoothctl", "power", "on"],
                       ["bluetoothctl", "--timeout", "5", "scan", "on"], ["bluetoothctl", "devices"]]
 
 
 @pytest.mark.parametrize("name,mac,want", [
-    ("kiwico", None, (MAC, "KiwiCo Speaker")), ("KIWI", None, (MAC, "KiwiCo Speaker")),
+    ("kids", None, (MAC, "Kids Speaker")), ("KIDS", None, (MAC, "Kids Speaker")),
     (None, OTHER.lower(), (OTHER, "Someone's Phone")), (None, "AA:BB:CC:DD:EE:99", ("AA:BB:CC:DD:EE:99", "AA:BB:CC:DD:EE:99"))])
 def test_the_speaker_is_picked_by_name_or_address(name, mac, want):
-    assert speaker.choose({MAC: "KiwiCo Speaker", OTHER: "Someone's Phone"}, name, mac) == want
+    assert speaker.choose({MAC: "Kids Speaker", OTHER: "Someone's Phone"}, name, mac) == want
 
 
 @pytest.mark.parametrize("devices,name,mac,words", [
     ({}, None, None, "pairing mode"),
-    ({MAC: "KiwiCo Speaker"}, "jbl", None, "No device has 'jbl'"),
+    ({MAC: "Kids Speaker"}, "jbl", None, "No device has 'jbl'"),
     ({MAC: "Speaker A", OTHER: "Speaker B"}, "speaker", None, "More than one device"),
-    ({MAC: "KiwiCo Speaker"}, None, None, "Say which one: KiwiCo Speaker (AA:BB:CC:DD:EE:01)"),
-    ({MAC: "KiwiCo Speaker"}, None, "nonsense", "not a Bluetooth address")])
+    ({MAC: "Kids Speaker"}, None, None, "Say which one: Kids Speaker (AA:BB:CC:DD:EE:01)"),
+    ({MAC: "Kids Speaker"}, None, "nonsense", "not a Bluetooth address")])
 def test_when_there_is_no_single_answer_it_says_what_to_do(devices, name, mac, words):
     got = speaker.choose(devices, name, mac)
     assert isinstance(got, str) and words in got
@@ -197,10 +197,10 @@ def test_the_pairing_agent_line_is_only_a_courtesy():
 
 def test_the_remembered_speaker_is_kept_privately_and_a_damaged_file_is_no_speaker(tmp_path):
     assert speaker.load(tmp_path) is None
-    speaker.save(MAC.lower(), "KiwiCo Speaker", tmp_path)
-    assert speaker.load(tmp_path) == {"mac": MAC, "name": "KiwiCo Speaker"}
+    speaker.save(MAC.lower(), "Kids Speaker", tmp_path)
+    assert speaker.load(tmp_path) == {"mac": MAC, "name": "Kids Speaker"}
     assert (tmp_path / "speaker.json").stat().st_mode & 0o777 == 0o600
-    assert doctor.saved_speaker(tmp_path) == {"mac": MAC, "name": "KiwiCo Speaker"}
+    assert doctor.saved_speaker(tmp_path) == {"mac": MAC, "name": "Kids Speaker"}
     for junk in ("", "{", "[]", '{"mac": "nonsense", "name": "x"}', '{"mac": 5}'):
         (tmp_path / "speaker.json").write_text(junk)
         assert speaker.load(tmp_path) is None
@@ -217,7 +217,7 @@ def test_connect_unblocks_the_radio_and_only_connects_when_it_is_not_connected(t
 
 
 def test_the_watcher_connects_makes_it_the_default_and_checks_again_each_minute(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h, state = Bt(tmp_path), {}
     assert speaker.watch_step(h, state, 0) == 15
     assert ["wpctl", "set-default", "77"] in h.cmds and state == {"up": True, "fails": 0, "nosink": 0, "checked": 0}
@@ -227,7 +227,7 @@ def test_the_watcher_connects_makes_it_the_default_and_checks_again_each_minute(
 
 
 def test_a_speaker_that_drops_is_reconnected_and_made_the_default_again(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h, state = Bt(tmp_path), {}
     speaker.watch_step(h, state, 0)
     h.connected, h.sound_status = False, WPCTL_BT                       # it was switched off and on again
@@ -237,7 +237,7 @@ def test_a_speaker_that_drops_is_reconnected_and_made_the_default_again(tmp_path
 
 
 def test_a_speaker_that_is_off_is_tried_again_after_15_30_60_then_120_seconds(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h, state = Bt(tmp_path, connect_works=False), {}
     assert [speaker.watch_step(h, state, t) for t in range(6)] == [15, 30, 60, 120, 120, 120]
     assert state["up"] is False
@@ -272,9 +272,9 @@ def test_keep_awake_writes_and_removes_the_wireplumber_rule_and_restarts_it(tmp_
 
 def test_status_says_whether_the_remembered_speaker_is_connected(tmp_path):
     assert "No Bluetooth speaker is remembered" in speaker.status(Bt(tmp_path))[0]
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
-    assert speaker.status(Bt(tmp_path, connected=True)) == [f"KiwiCo Speaker ({MAC}): connected"]
-    assert speaker.status(Bt(tmp_path)) == [f"KiwiCo Speaker ({MAC}): not connected"]
+    speaker.save(MAC, "Kids Speaker", tmp_path)
+    assert speaker.status(Bt(tmp_path, connected=True)) == [f"Kids Speaker ({MAC}): connected"]
+    assert speaker.status(Bt(tmp_path)) == [f"Kids Speaker ({MAC}): not connected"]
 
 
 # ---- the command line ----
@@ -288,9 +288,9 @@ def run_main(argv, h, spawn=None):
 def test_pair_end_to_end_remembers_the_speaker_and_makes_it_the_default(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
     h = Bt(tmp_path)
-    code, said = run_main(["pair", "--name", "kiwico"], h)
-    assert code == 0 and "Pairing with KiwiCo Speaker (AA:BB:CC:DD:EE:01)" in said and "Done. Next: skywave-doctor" in said
-    assert speaker.load(tmp_path) == {"mac": MAC, "name": "KiwiCo Speaker"} and ["wpctl", "set-default", "77"] in h.cmds
+    code, said = run_main(["pair", "--name", "kids"], h)
+    assert code == 0 and "Pairing with Kids Speaker (AA:BB:CC:DD:EE:01)" in said and "Done. Next: skywave-doctor" in said
+    assert speaker.load(tmp_path) == {"mac": MAC, "name": "Kids Speaker"} and ["wpctl", "set-default", "77"] in h.cmds
     assert "keep-awake on" in said
 
 
@@ -304,7 +304,7 @@ def test_pair_by_address_still_scans_because_bluez_pairs_only_what_it_has_seen(t
 def test_pair_says_what_to_do_when_the_choice_is_not_clear_or_pairing_fails(tmp_path):
     code, said = run_main(["pair"], Bt(tmp_path))
     assert code == 1 and "Say which one" in said and speaker.load(tmp_path) is None
-    code, said = run_main(["pair", "--name", "kiwico"], Bt(tmp_path), spawn=lambda: FakeBluetoothctl({**GOOD, f"pair {MAC}": ["Failed to pair: org.bluez.Error.AuthenticationFailed"]}))
+    code, said = run_main(["pair", "--name", "kids"], Bt(tmp_path), spawn=lambda: FakeBluetoothctl({**GOOD, f"pair {MAC}": ["Failed to pair: org.bluez.Error.AuthenticationFailed"]}))
     assert code == 1 and "Could not pair: Failed to pair: org.bluez.Error.AuthenticationFailed" in said and "pairing mode" in said
     assert speaker.load(tmp_path) is None
 
@@ -313,7 +313,7 @@ def test_pair_reports_a_failure_when_the_sound_output_never_appears(tmp_path, mo
     monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
     h = Bt(tmp_path)
     h.sound_status = "Audio\n ├─ Sinks:\n │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]\n"
-    code, said = run_main(["pair", "--name", "kiwico"], h)
+    code, said = run_main(["pair", "--name", "kids"], h)
     assert code == 1 and "no speaker found" in said and speaker.load(tmp_path)["mac"] == MAC       # paired, but no sound output yet
 
 
@@ -321,13 +321,13 @@ def test_connect_forget_status_and_keep_awake_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
     h = Bt(tmp_path)
     assert run_main(["connect"], h)[0] == 1 and "run skywave-speaker pair first" in run_main(["connect"], h)[1]
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     code, said = run_main(["connect"], h)
-    assert code == 0 and "KiwiCo Speaker is connected." in said
-    assert run_main(["connect"], Bt(tmp_path, connect_works=False)) == (1, "Could not connect KiwiCo Speaker: is it switched on, and in range?\n")
-    assert run_main(["status"], h)[1].startswith("KiwiCo Speaker")
+    assert code == 0 and "Kids Speaker is connected." in said
+    assert run_main(["connect"], Bt(tmp_path, connect_works=False)) == (1, "Could not connect Kids Speaker: is it switched on, and in range?\n")
+    assert run_main(["status"], h)[1].startswith("Kids Speaker")
     code, said = run_main(["forget"], h)
-    assert code == 0 and "Forgot KiwiCo Speaker." in said and ["bluetoothctl", "remove", MAC] in h.cmds and speaker.load(tmp_path) is None
+    assert code == 0 and "Forgot Kids Speaker." in said and ["bluetoothctl", "remove", MAC] in h.cmds and speaker.load(tmp_path) is None
     assert run_main(["forget"], h) == (0, "")                                       # nothing to forget is not an error
     assert run_main(["keep-awake", "off"], h)[1].startswith("keep-awake off")
     code, said = run_main(["keep-awake", "maybe"], h)
@@ -351,29 +351,29 @@ def test_spawn_starts_bluetoothctl_with_a_pairing_agent_that_asks_for_nothing(mo
 
 def test_a_bluetooth_sink_with_only_a_product_name_is_found_as_the_speaker(tmp_path):
     h = Bt(tmp_path)
-    assert doctor.find_speaker(h, doctor._sinks(WPCTL_BT)) == (False, "77", "KiwiCo Speaker")
-    assert doctor.fix_sound(h, tries=1, sleep=lambda s: None)[0] == "made KiwiCo Speaker the default output"
+    assert doctor.find_speaker(h, doctor._sinks(WPCTL_BT)) == (False, "77", "Kids Speaker")
+    assert doctor.fix_sound(h, tries=1, sleep=lambda s: None)[0] == "made Kids Speaker the default output"
 
 
 def test_the_doctor_adds_a_bluetooth_line_only_when_a_speaker_was_paired(tmp_path):
     h = Bt(tmp_path)
     assert "bluetooth" not in [c.name for c in doctor.run_all(h)]
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     names = [c.name for c in doctor.run_all(h)]
     assert names.index("bluetooth") == names.index("sound") + 1
 
 
 def test_the_bluetooth_line_says_connected_or_how_to_connect(tmp_path):
-    c = doctor.check_bluetooth(Bt(tmp_path, connected=True), {"mac": MAC, "name": "KiwiCo Speaker"})
-    assert (c.status, c.detail, c.fix) == ("ok", "KiwiCo Speaker is connected", "")
-    c = doctor.check_bluetooth(Bt(tmp_path), {"mac": MAC, "name": "KiwiCo Speaker"})
-    assert (c.status, c.detail, c.fix) == ("warn", "KiwiCo Speaker is not connected: is it switched on and close by?", "skywave-speaker connect")
+    c = doctor.check_bluetooth(Bt(tmp_path, connected=True), {"mac": MAC, "name": "Kids Speaker"})
+    assert (c.status, c.detail, c.fix) == ("ok", "Kids Speaker is connected", "")
+    c = doctor.check_bluetooth(Bt(tmp_path), {"mac": MAC, "name": "Kids Speaker"})
+    assert (c.status, c.detail, c.fix) == ("warn", "Kids Speaker is not connected: is it switched on and close by?", "skywave-speaker connect")
 
 
 # ---- the half-done states Codex found ----
 
 def test_a_link_with_no_sound_output_yet_is_looked_at_again_in_fifteen_seconds_not_a_minute(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h, state = Bt(tmp_path), {}
     h.sound_status = "Audio\n ├─ Sinks:\n │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]\n"     # BlueZ says connected; no output yet
     naps = []
@@ -384,7 +384,7 @@ def test_a_link_with_no_sound_output_yet_is_looked_at_again_in_fifteen_seconds_n
 
 
 def test_a_connected_speaker_whose_audio_part_is_down_is_asked_to_connect_again_then_disconnected_and_connected_afresh(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h, state, naps = Bt(tmp_path, connected=True), {}, []
     h.sound_status = "Audio\n ├─ Sinks:\n │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]\n"
     speaker.watch_step(h, state, 0, naps.append)
@@ -398,7 +398,7 @@ def test_a_connected_speaker_whose_audio_part_is_down_is_asked_to_connect_again_
 
 def test_the_connect_command_fails_plainly_when_the_sound_output_is_missing(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor.time, "sleep", lambda s: None)
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h = Bt(tmp_path, connected=True)
     h.sound_status = "Audio\n ├─ Sinks:\n │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]\n"
     code, said = run_main(["connect"], h)
@@ -410,19 +410,19 @@ def test_the_paired_speakers_output_wins_over_a_usb_headset_beside_it(tmp_path):
  ├─ Sinks:
  │  *   48. Built-in Audio Digital Stereo (HDMI) [vol: 0.40]
  │      52. USB Headset Analog Stereo           [vol: 0.50]
- │      77. KiwiCo Speaker                      [vol: 0.50]
+ │      77. Kids Speaker                      [vol: 0.50]
 """
     h = Bt(tmp_path)
     sinks = doctor._sinks(both)
     assert doctor.find_speaker(h, sinks)[1] == "52"                       # nothing paired: the first speaker-like output
     assert doctor.find_speaker(h, sinks, MAC)[1] == "77"                  # the paired Bluetooth speaker is the one
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     h.sound_status = both
-    assert doctor.fix_sound(h, tries=1, sleep=lambda s: None)[0] == "made KiwiCo Speaker the default output"
+    assert doctor.fix_sound(h, tries=1, sleep=lambda s: None)[0] == "made Kids Speaker the default output"
 
 
 def test_forget_keeps_the_speaker_remembered_when_bluez_would_not_remove_it(tmp_path):
-    speaker.save(MAC, "KiwiCo Speaker", tmp_path)
+    speaker.save(MAC, "Kids Speaker", tmp_path)
     class Refuses(Bt):
         def run(self, cmd, timeout=10):
             return (1, "org.bluez.Error.Failed") if cmd[:2] == ["bluetoothctl", "remove"] else super().run(cmd, timeout)

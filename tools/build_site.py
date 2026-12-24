@@ -23,6 +23,7 @@ from opencrate.review import review_source as _review_source
 from opencrate.review import with_review_loader as _with_review_loader
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lid  # noqa: E402  (the lid pieces and the short links, tools/lid.py)
 from theme import SITE, THEME, with_theme  # noqa: E402  (the design system on every page; see tools/theme.py)
 from opencrate import design  # noqa: E402
 
@@ -134,7 +135,7 @@ def guide_index(missions, version, software: dict | None = None) -> str:
         st = g.get("status", "not-written")
         badge = {"ready": '<span class="oc-tag oc-tag--ok">Family-tested</span>', "draft": '<span class="oc-tag oc-tag--warn">Draft: help us test it</span>'}.get(st, '<span class="oc-tag">Coming</span>')
         name = f'<a href="m{m["mission"]:02d}.html">Mission {m["mission"]}: {e(m["name"])}</a>' if g.get("steps") else f'Mission {m["mission"]}: {e(m["name"])}'
-        rows.append(f"<li><span>{name}<br><span class='meta'>Grown-up prep {e(prep_time(m))}</span></span>{badge}</li>")
+        rows.append(f"<li><span>{name}<br><span class='meta'>Grown-up prep {e(prep_time(m))} · <a href='m{m['mission']:02d}-lid.html'>lid pieces to print</a></span></span>{badge}</li>")
     body = f"""<div class="top"><div><span class="oc-eyebrow">Skywave build guide · kit {e(version)}</span><h1>Build it with your kid</h1></div></div>
 <p class="oc-lede">Every step, every part and where to buy it. Each family orders its own parts. This guide is being tested by a few families now: if a step works or trips you up, the buttons under it tell us, and that's how a step earns its Family-tested badge.</p>
 {first}<ul class="missions">{''.join(rows)}</ul>
@@ -191,6 +192,30 @@ def mission_page(m, parts, features, version, software: dict | None = None) -> s
 <h2>Before build day</h2><div class="oc-card"><p class="prep">Grown-up prep: {e(prep_time(m))}. {e(m['prep']['what'])}</p>{e(g.get('grown_up_prep', ''))}{sw_link}</div>
 <h2>Build it · about {mins} minutes</h2>{''.join(steps)}{levels_section(m) if m.get("levels") else ""}"""
     return page(f"Mission {n}: {m['name']} · Skywave guide", body, css=LEVEL_CSS)
+
+
+def lid_page(m, missions) -> str:
+    """guide/mNN-lid.html: the two 9 x 6 inch sheets for this mission's box lid (inside and outside), to print and glue."""
+    n, ico = m["mission"], icons()
+    tagline = first_sentence(m["page"]["pitch"])
+    frames = "".join(f'<div class="sheet"><div class="frame"><i class="crop tl"></i><i class="crop tr"></i><i class="crop bl"></i><i class="crop br"></i>{piece}</div></div>'
+                     for piece in (lid.inside(m, missions, ico, tagline), lid.outside(m, patch_svg(m), ico.get("logo", ""), tagline)))
+    where = ("the step-by-step build guide" if lid.has_steps(m)
+             else "this mission's tile on the kid page, until its build guide is written (the short link then moves by itself)")
+    body = f"""<div class="top"><div><span class="oc-eyebrow">Mission {n} · Box {n} of 12</span><h1>{e(m['name'])}: lid pieces</h1></div></div>
+<div class="lid-help"><p class="oc-lede">Two sheets for the box lid, each 9 by 6 inches: the inside shows the screen and a QR code, the outside covers whatever is printed on the lid. A grown-up prints and glues them while packing the box.</p>
+<ol><li>Print this page at 100% (no "fit to page") on letter or A4 paper, landscape. Turn on background graphics if your browser asks.</li>
+<li>Cut along the lines that join the corner marks. The color runs a little past them, so a crooked cut still looks right.</li>
+<li>Glue the inside sheet to the lid's inside and the outside sheet to the lid's top. Check the QR code with a phone before you close the box: it opens {where}.</li></ol>
+<p class="noprint"><button class="oc-btn" type="button" onclick="print()">Print both sheets</button></p></div>
+<div class="sheets">{frames}</div>"""
+    return page(f"Mission {n}: {m['name']} lid pieces · Skywave", body, css=lid.LID_CSS)
+
+
+def box_page(m) -> str:
+    """box/N/index.html: the short link on the lid, which forwards a phone to the mission's best page."""
+    head, body = lid.redirect_parts(m)
+    return page(f"Mission {m['mission']}: {m['name']} · Skywave", body, depth=2).replace("</head>", head + "</head>", 1)
 
 
 SOFTWARE_CSS = """
@@ -644,7 +669,7 @@ def with_review_loader(rel: str, page: str, kit=None) -> str:
     return _with_review_loader(rel, page, ROOT, kit)
 
 
-GENERATED = {".nojekyll", "index.html", "crate.html", "crate.json", "guide", "design"}
+GENERATED = {".nojekyll", "index.html", "crate.html", "crate.json", "guide", "design", "box"}
 DESIGN_PAGES = ("design/index.html", "design/tokens.json")      # the design system's reference page and its tokens
 IGNORED = {".DS_Store", "Thumbs.db"}                     # left by the computer's file browser; safe to remove
 
@@ -657,7 +682,8 @@ def build(out: Path) -> None:
             if p.name in IGNORED or p.is_dir():
                 return True
             return (str(rel) in (".nojekyll", "index.html", "crate.html", "crate.json", *DESIGN_PAGES)
-                    or (rel.parts[0] == "guide" and len(rel.parts) == 2 and p.suffix == ".html"))
+                    or (rel.parts[0] == "guide" and len(rel.parts) == 2 and p.suffix == ".html")
+                    or (rel.parts[0] == "box" and len(rel.parts) == 3 and rel.parts[1].isdigit() and p.name == "index.html"))
         unexpected = sorted(str(p.relative_to(out)) for p in out.rglob("*") if not ours(p))
         if unexpected:
             raise SystemExit(f"{out} has files this script didn't make ({', '.join(unexpected)}); not wiping it")
@@ -674,6 +700,9 @@ def build(out: Path) -> None:
             pages[f"guide/m{m['mission']:02d}.html"] = mission_page(m, parts, features, version, software)
             if m.get("levels"):
                 pages[f"guide/m{m['mission']:02d}-book.html"] = book_page(m, parts, missions)
+    for m in missions:
+        pages[f"guide/m{m['mission']:02d}-lid.html"] = lid_page(m, missions)
+        pages[f"box/{m['mission']}/index.html"] = box_page(m)
     pages = {rel: with_theme(text, rel) if rel.endswith(".html") else text for rel, text in pages.items()}
     kit = _load_kit(ROOT)                      # read once, and before anything is deleted: a bad kit leaves the old site
     pages["design/index.html"] = design.page(THEME, kit=kit, home="../", repo=f"https://github.com/{REPO}/tree/main/design", site=SITE)
@@ -684,6 +713,7 @@ def build(out: Path) -> None:
     (out / "guide").mkdir(parents=True)
     (out / "design").mkdir()
     for rel, text in pages.items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(text)
 
 

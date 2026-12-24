@@ -14,7 +14,7 @@ test.afterEach(async ({}, info) => {
   expect(info.pageErrors, "no script errors").toEqual([]);
 });
 
-const PAGES = ["/", "/crate.html", "/guide/", "/guide/m01.html", "/guide/m01-book.html", "/guide/software.html"];
+const PAGES = ["/", "/crate.html", "/guide/", "/guide/m01.html", "/guide/m01-book.html", "/guide/m01-lid.html", "/guide/m04-lid.html", "/guide/software.html"];
 
 for (const path of PAGES) {
   test(`${path} has no serious accessibility problems`, async ({ page }) => {
@@ -142,6 +142,32 @@ test("a mission link opens that card on arrival", async ({ page }) => {
   await page.goto("/#mission-4");
   await expect(page.locator("#mission-4 details.more")).toHaveAttribute("open", "");
   await expect(page.locator("#mission-1 details.more")).not.toHaveAttribute("open", "");
+});
+
+// ---------- the short links printed on each box lid ----------
+test("box/1 (Mission 1's lid) opens the build guide at its first step", async ({ page }) => {
+  await page.goto("/box/1/");
+  await page.waitForURL(/\/guide\/m01\.html#m01-s01$/);
+  await expect(page.getByRole("heading", { name: "Sky Command", level: 1 })).toBeVisible();
+  await expect(page.locator("#m01-s01")).toBeInViewport();
+});
+
+test("box/4 (a mission with no build guide yet) opens its card on the kid page", async ({ page }) => {
+  await page.goto("/box/4/");
+  await page.waitForURL(/\/#mission-4$/);
+  await expect(page.locator("#mission-4 details.more")).toHaveAttribute("open", "");
+});
+
+test("the lid pieces page prints two 9 by 6 inch sheets with the QR code on the first", async ({ page }) => {
+  await page.goto("/guide/m01-lid.html");
+  await page.emulateMedia({ media: "print" });
+  const sizes = await page.locator(".piece").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.width / 96, r.height / 96]; }));
+  expect(sizes).toEqual([[9, 6], [9, 6]]);
+  await expect(page.locator(".inside .qr")).toBeVisible();
+  await expect(page.locator(".inside .url")).toHaveText("opencrates.org/skywave/box/1");
+  const [screenBottom, urlTop] = await page.evaluate(() => [document.querySelector(".inside .screen").getBoundingClientRect().bottom,
+                                                            document.querySelector(".inside .url").getBoundingClientRect().top]);
+  expect(screenBottom, "the screen picture stays clear of the link").toBeLessThanOrEqual(urlTop);
 });
 
 // ---------- light and dark ----------

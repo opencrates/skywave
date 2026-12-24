@@ -22,6 +22,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["bench", "tests"]
 timeout = 120
+# A stuck test ends the whole run. The other way (raising an error in it) keeps the memory it used and moves on to
+# the next test, which may get stuck the same way. conftest.py also caps memory: see tools/memory_cap.py.
+timeout_method = "thread"
 filterwarnings = ["ignore::DeprecationWarning:skyfield.*"]
 
 

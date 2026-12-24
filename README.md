@@ -80,10 +80,15 @@ Code is validated before a person reviews it. Every change runs all of these, an
 | Bench tests | `bench/` (same pytest run) | every "check it works" line in the guide has code proving it |
 | Browser tests | `npm run e2e` (Node from `.nvmrc`) | the real touchscreen in Chromium at 1280x720 and the public site: screens, taps and swipes, the alarms (wheels, days, five slots) and the wake-up sound from glow to silence, a layout check on every screen (nothing overlapping, sticking out of its panel, or left alone on a line), setup on the on-screen keypad, levels and logging forms, the logbook and grown-up screens, feeds that are down or hostile, accessibility (axe, WCAG AA), phone widths, the printed mission book |
 | Mutation testing | `uv run python tools/mutation.py` | changes the app's code in small ways; a change no test notices is a missing test |
+| Breaking other files | `uv run python tools/try_breaks.py FILE BREAKS TESTS` | the same idea for the code mutation testing doesn't cover, such as `tools/lid.py`: you choose the changes, and they're tried in a temporary copy |
 | Independent review | a fresh reviewer agent and Codex read the diff without being told what to expect | the bugs the author can't see |
 
 `tests/` holds the unit tests, `bench/` the guide's bench tests, `e2e/` the browser tests.
 The demo day (`apps/demo-data`) is recorded, and the clock is frozen, so every run sees the same sky.
+
+A stuck test ends the whole pytest run: after 120 seconds, or as soon as the run has used 2 GB of memory (a full run
+needs about 0.4; `SKYWAVE_TEST_MEMORY_GB` changes the limit). Either way it prints what the test was doing. Tests that
+failed earlier in that run show only as an `F`, so fix the stuck one first, then run again to see them.
 
 Run Command Center in demo mode (recorded feeds, frozen clock):
 

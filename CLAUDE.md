@@ -13,8 +13,10 @@ Rules for any change:
   put what's unconfirmed in its `verify:` field.
 - Validate every change before handing it to a person (see README "Validation"): sync check, pytest with
   coverage, `npm run e2e`, mutation testing on the modules you touched (`uv run python tools/mutation.py <module>`),
-  and an independent review: a fresh reviewer agent and Codex (`codex exec -m gpt-6.2-astra -s read-only`), each
+  and an independent review: a fresh reviewer agent and Codex (`codex exec -m gpt-6.3-astra -s read-only`), each
   given the code, not your conclusions. Fix what they confirm, add a test for each bug, then hand over.
+- Never break a real file to see if a test notices, not even for a moment: other sessions and reviewers test the same
+  folder. `tools/mutation.py` (the app) and `tools/try_breaks.py` (any other file) both work in a copy.
 - Tests assert what the code should do, using outside answers (published sky times, NWS charts), not numbers
   copied from the code's own output.
 - No family's location, names or contact details in the repo. The demo location is downtown Kansas City.

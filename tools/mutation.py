@@ -7,6 +7,8 @@ mutmut wants code under src/, so this stages a copy in .mutation/ (git-ignored) 
 src/skywave_center, runs mutmut there against tests/ and bench/, and prints every mutant that survived.
 A survivor is a real change to the code that every test still passed: either a missing test, or code
 that doesn't matter. Each one gets a test, or a comment saying why it's harmless.
+
+It covers the app only. For anything else (tools/lid.py, say) use tools/try_breaks.py, which also works in a copy.
 """
 from __future__ import annotations
 
@@ -17,18 +19,34 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.try_breaks import copy_downloads                   # noqa: E402  (needs the path above)
+
 STAGE = ROOT / ".mutation"
 
-CONFTEST = '''"""Staged copy for mutation testing: same demo setup as the repo's conftest.py."""
+CONFTEST = '''"""Staged copy for mutation testing: same demo setup and memory cap as the repo's conftest.py."""
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 os.environ["SKYWAVE_DEMO"] = "1"
 os.environ["SKYWAVE_NOW"] = (HERE / "demo-data" / "now.txt").read_text().strip()
+
+from tools import memory_cap                                  # noqa: E402  (needs the path above)
+
+
+def pytest_configure(config):
+    config.memory_cap = memory_cap.Watcher(config)
+    config.memory_cap.start()
+
+
+def pytest_unconfigure(config):
+    config.memory_cap.stop()
 
 
 @pytest.fixture
@@ -45,8 +63,11 @@ def stage(modules: list[str]) -> None:
     shutil.copytree(ROOT / "apps/center/ui", STAGE / "src/ui")                      # server.py serves ../ui
     shutil.copytree(ROOT / "apps/demo-data", STAGE / "demo-data")                   # feeds.py reads ../../demo-data
     shutil.copytree(ROOT / "bench", STAGE / "bench", ignore=ign)
-    shutil.copytree(ROOT / "tests", STAGE / "tests", ignore=shutil.ignore_patterns("__pycache__", "test_tools*.py", "test_bundle.py", "test_software.py"))   # these read repo files outside the app
+    shutil.copytree(ROOT / "tests", STAGE / "tests", ignore=shutil.ignore_patterns("__pycache__", "test_tools*.py", "test_bundle.py", "test_software.py", "test_lid.py", "test_guards.py"))   # these read repo files outside the app
     (STAGE / "conftest.py").write_text(CONFTEST)
+    copy_downloads(ROOT / ".data", STAGE / ".data")
+    (STAGE / "tools").mkdir()
+    shutil.copy2(ROOT / "tools/memory_cap.py", STAGE / "tools")
     # mutmut copies only source_paths, so always give it the whole package (the tests import all of it) and,
     # for a few modules, tell it not to mutate the rest
     app = STAGE / "src/skywave_center"
@@ -54,17 +75,23 @@ def stage(modules: list[str]) -> None:
     skip = sorted(str(f.relative_to(STAGE)) for f in app.rglob("*.py")) if modules else []
     skip = [f for f in skip if f not in chosen]
     (STAGE / "pyproject.toml").write_text(
-        "[tool.pytest.ini_options]\ntestpaths = [\"tests\", \"bench\"]\n"
+        "[tool.pytest.ini_options]\ntestpaths = [\"tests\", \"bench\"]\ntimeout = 120\ntimeout_method = \"thread\"\n"
         "filterwarnings = [\"ignore::DeprecationWarning:skyfield.*\"]\n\n"
         f"[tool.mutmut]\nsource_paths = [\"src/skywave_center\"]\ndo_not_mutate = {skip!r}\n"
         "pytest_add_cli_args_test_selection = [\"tests\", \"bench\"]\n"
-        "also_copy = [\"src/ui\", \"demo-data\", \"conftest.py\", \"bench\"]\n")
+        "also_copy = [\"src/ui\", \"demo-data\", \"conftest.py\", \"bench\", \"tools\"]\n")
 
 
 def main() -> int:
+    app = ROOT / "apps/center/skywave_center"
+    unknown = [m for m in sys.argv[1:] if not (app / f"{m}.py").is_file()]
+    if unknown:
+        print(f"Not a Command Center module: {', '.join(unknown)}. Name one like `alarm` or `missions/m01_sky`.\n"
+              "For other files use tools/try_breaks.py. Never break the real file: someone else may be testing it.")
+        return 2
     stage(sys.argv[1:])
-    # the ephemeris is downloaded once and shared; the levels and logbook are read from the real kit/
-    env = os.environ | {"SKYWAVE_DATA": str(ROOT / ".data"), "SKYWAVE_KIT": str(ROOT / "kit"), "SKYWAVE_REPO": str(ROOT)}
+    # its own data folder, so broken code can't touch real settings; the levels and logbook are read from the real kit/
+    env = os.environ | {"SKYWAVE_DATA": str(STAGE / ".data"), "SKYWAVE_KIT": str(ROOT / "kit"), "SKYWAVE_REPO": str(ROOT)}
     run = subprocess.run([sys.executable, "-m", "mutmut", "run", "--max-children", str(os.cpu_count() or 4)],
                          cwd=STAGE, env=env)
     if run.returncode:

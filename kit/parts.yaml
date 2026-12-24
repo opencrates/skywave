@@ -139,8 +139,8 @@ missions:
     name: 'Optional: Bluetooth speaker'
     model: One the family already owns, set aside for Command Center
     job: >-
-      Pairs from the same settings screen as a Bluetooth keyboard. If a family has one to dedicate, they can skip
-      the USB speaker
+      A grown-up pairs it once from their computer, in the software steps, before build day. If a family has one
+      to dedicate, they can skip the USB speaker
     price: 0
     price_status: test
     kind: optional

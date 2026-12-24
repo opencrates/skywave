@@ -88,22 +88,32 @@ guide:
   - id: m01-s04
     title: Connect the screen
     who: grown-up helps
-    minutes: 10
+    minutes: 15
     parts: [m01-display, m01-pi5]
     text: >-
-      Use the ribbon cable with the same narrow plug on both ends. Lift the dark latch on the screen's connector,
-      slide the ribbon in with the metal stripes facing the board, and press the latch down. Do the same on the
-      computer's display connector. Then connect the screen's two-wire power cable to the computer's 5 V and
-      ground pins, exactly as the photo shows.
-    check: Both latches are closed and the ribbon is straight, not twisted.
-    verify: Which of the Pi 5's two camera/display connectors and which pins the power lead uses are still to be photographed on the test build.
+      The ribbon cable has two different ends: the wider one fits the screen's connector and the narrower one fits
+      the computer's. On the computer, use the display connector marked DISP 1 (the names are printed beside the
+      sockets). At each connector, lift the dark latch, slide the ribbon in until it stops, and press the latch
+      down. At the computer, the shiny metal stripes face the USB and network sockets. Then the power: the screen's
+      power cable has a small plug and a three-pin plug. The small plug goes into the screen's socket marked J1.
+      The three-pin plug goes onto the first three pins of the computer's long pin header, in the row nearest the
+      edge of the board, at the corner end: hold the computer with its USB and network sockets at the bottom, and
+      the plug sits at the top right. The red wire's end is the 5 V pin and the black wire's is ground, as the
+      picture on the leaflet inside the screen's box shows. Look twice: a plug on the wrong pins can harm the screen.
+      Before the case goes on, try it: plug in the power supply and wait up to a minute for the screen to light and
+      show a keypad asking for a ZIP code. Touch a number and it should appear. Then unplug the power supply.
+    check: Both latches are closed, the ribbon is straight, the screen lit up, and a number you touched appeared.
+    verify: >-
+      Written from the leaflet in the screen's box and Raspberry Pi's Touch Display 2 pages. Not yet tried on a real
+      build: that the narrower ribbon end is the one for the computer, DISP 1 rather than DISP 0, and which way the
+      metal stripes face at the screen's end. If the leaflet's drawing differs, follow the leaflet and tell us.
   - id: m01-s05
     title: Close up the case
     who: together
     minutes: 15
     parts: [m01-case, m01-display, m01-pi5]
     text: >-
-      Set the screen face down on a towel. Fit the computer into the case's back cover, tuck the ribbon so it
+      The power supply stays unplugged for this step. Set the screen face down on a towel. Fit the computer into the case's back cover, tuck the ribbon so it
       isn't pinched, and screw the cover on. Leave the USB ports and the power socket facing the side opening.
     check: No cable is pinched and the USB ports line up with the opening.
     verify: Written from the case listing; replace with the steps from Waveshare's leaflet once the test case arrives.
@@ -111,12 +121,17 @@ guide:
     title: Stand it up and give it a voice
     who: kid
     minutes: 5
-    parts: [m01-stand, m01-speaker, m01-mounting]
+    parts: [m01-stand, m01-speaker, m01-bt-speaker, m01-mounting]
     text: >-
-      Screw the little tripod into the round threaded hole on the back. Plug the speaker into any USB port and set
-      it beside the screen, or stick it to the back with a strip. Keep the rest of the strips: each new mission
-      mounts a module on the back.
+      Screw the little tripod into the round threaded hole on the back. Then the sound. A USB speaker plugs into any
+      USB port. A Bluetooth speaker your grown-up already paired only needs its own power (some, like KiwiCo's,
+      play only while plugged in, so give it a USB cable and a charger): it joins the computer by itself a little
+      after the computer starts. Set the speaker beside the screen, or stick it to the back with a strip. Keep the
+      rest of the strips: each new mission mounts a module on the back.
     check: The screen stands on its own without tipping.
+    verify: >-
+      A Bluetooth speaker has been seen joining by itself after the computer restarted, with one speaker on one
+      bench Pi 5; a USB speaker has not been tried on a real Pi 5 yet.
   - id: m01-s07
     title: Power on and set up
     who: grown-up

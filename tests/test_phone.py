@@ -371,6 +371,16 @@ def test_the_note_shows_when_it_rings_and_once(home):
     assert play.notes().note == "" and "note" not in post(home, "/api/alarm/silence", {})[1]
 
 
+def test_a_silenced_note_is_gone_even_if_the_alarm_is_moved_later_that_day(home):
+    play.notes().write("Once")
+    on = {"enabled": True, "days": ["sat"], "glow_minutes": 10}
+    post(home, "/api/alarm/settings", {**on, "time": "18:25"})
+    assert post(home, "/api/alarm/silence", {})[1]["note"] == "Once"
+    assert play.notes()._data["showing"] == ""                      # not kept anywhere, on disk or off
+    post(home, "/api/alarm/settings", {**on, "time": "18:30"})
+    assert json.loads(request(home, "GET", "/api/alarm")[2])["note"] == ""
+
+
 def test_whatever_breaks_in_notes_the_alarm_rings_and_is_silenced(home, monkeypatch):
     post(home, "/api/alarm/settings", {"enabled": True, "days": ["sat"], "glow_minutes": 10, "time": "18:30"})
     monkeypatch.setattr(play, "notes", lambda: (_ for _ in ()).throw(RuntimeError("anything")))

@@ -30,8 +30,9 @@ async function sky(page, body) {
 
 test.describe("home", () => {
   test("after an update the screen loads the new release by itself, but only from home", async ({ page }) => {
-    let release = "one 1";
+    let now = "one 1";
     await page.route("**/api/status", async route => {
+      const release = now;                              // what the server said when it was asked, however slow the answer
       try {
         const real = await (await route.fetch()).json();
         await route.fulfill({ json: { ...real, release } });
@@ -39,14 +40,15 @@ test.describe("home", () => {
     });
     await page.clock.install();
     await page.goto("/");
-    await expect(page.locator("#home")).toBeVisible();
+    await expect(page.locator("#featureBig")).toHaveText(/^Moon/);          // started up: it knows its own release
+    const aMinute = async () => { const asked = page.waitForResponse("**/api/status"); await page.clock.runFor(61000); await asked; await page.evaluate(() => 0); };
     const marked = () => page.evaluate(() => window.OLD_SCREEN === true);
     await page.evaluate(() => { window.OLD_SCREEN = true; });
-    await page.clock.runFor(61000);
+    await aMinute();
     expect(await marked(), "same release: no reload").toBe(true);
-    release = "two 2";
+    now = "two 2";
     await page.evaluate(() => show("grownup"));
-    await page.clock.runFor(61000);
+    await aMinute();
     expect(await marked(), "not from another screen").toBe(true);
     await page.evaluate(() => show("home"));
     await page.clock.runFor(61000);

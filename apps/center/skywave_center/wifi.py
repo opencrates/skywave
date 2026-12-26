@@ -5,7 +5,8 @@ already remembers (NetworkManager keeps each as a saved connection), so the home
 to. Nothing is ever forgotten or overwritten here, except the connection a failed join just made.
 
 Everything goes through `nmcli`, Raspberry Pi OS's own tool (Bookworm and newer use NetworkManager). Command Center
-runs as the Pi's login, which Raspberry Pi OS lets change Wi-Fi (it is in the `netdev` group). It talks to the machine
+runs as the Pi's login, which the installer's polkit rule (deploy/polkit/) lets change Wi-Fi: its systemd service has no desktop
+session, so NetworkManager would otherwise ask for a password. It talks to the machine
 through a `Host` (see doctor.py), so the tests run against a pretend one. The password is handed to `nmcli` once and is
 not kept by Command Center; NetworkManager stores it, as it does for any network. (While `nmcli` runs, the password is
 in its command line, which another login on the same Pi could read for those few seconds; Command Center's Pi has one.)

@@ -905,6 +905,6 @@ def test_the_report_flag_prints_only_the_report(capsys):
 def test_wifi_setup_is_checked_because_the_touchscreen_needs_permission_to_change_it():
     assert by_name(Pi())["wifi setup"].status == "ok"
     denied = by_name(Pi(nmcli=(0, PERMISSIONS.replace("settings.modify.system:yes", "settings.modify.system:auth"))))["wifi setup"]
-    assert denied.status == "warn" and "netdev" in denied.fix and "reboot" in denied.fix
+    assert denied.status == "warn" and "polkit" in denied.fix and "installer" in denied.fix
     older = by_name(Pi(nmcli=(127, "No such file or directory: 'nmcli'")))["wifi setup"]
-    assert older.status == "warn" and "NetworkManager" in older.detail
+    assert older.status == "warn" and "couldn't ask NetworkManager" in older.detail

@@ -60,9 +60,14 @@ about Wi-Fi needs it. Joining adds a network to the ones NetworkManager already 
 goes back to it when it is in range (`skywave_center/wifi.py`). A try that fails removes the connection it made and brings the
 network that was up back. A remembered network joins without a password; **New password for ...** replaces a stale one.
 
-It runs `nmcli`, so it needs Raspberry Pi OS Bookworm or newer, and the login Command Center runs as must be allowed by
-NetworkManager to change connections (members of the `netdev` group are; the installer adds the login if it is not one, and
-`skywave-doctor` has a "wifi setup" check). Not supported, and said so on the screen: networks that need a user name as well as a
+It runs `nmcli`, so it needs Raspberry Pi OS Bookworm or newer. NetworkManager only lets a person at an active desktop session
+change connections without a password, and Command Center's service has none (the `netdev` group doesn't help it, as a real Pi 5
+showed: `nmcli -t general permissions` said `auth`). So the installer writes a polkit rule,
+`/etc/polkit-1/rules.d/50-skywave-wifi.rules` (from `deploy/polkit/`), that lets the install's login do just three things:
+look for networks, change saved connections, bring one up or down. (Those actions cover every saved connection, wired and VPN too,
+and every process of that login: it is for the Pi's one trusted login. Switching Wi-Fi or networking off is not allowed.) The updater runs
+the installer, so an update to a newer build adds it; running the installer again does too.
+`skywave-doctor` has a "wifi setup" check. Not supported, and said so on the screen: networks that need a user name as well as a
 password (school and work), WEP, and sign-in web pages. The password goes to `nmcli` once and Command Center keeps no copy;
 NetworkManager stores it as for any network. Demo mode uses a pretend Pi (`DemoHost`), never the real network.
 

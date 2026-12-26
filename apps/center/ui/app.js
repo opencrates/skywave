@@ -1427,7 +1427,7 @@ async function lookWifi() {
 function drawWifi(w) {
   WIFI = w;
   if (!w.supported || !w.can) {
-    paint($("wfList"), `<p class="ph-fine">${w.supported ? "This Pi won't let Command Center change Wi-Fi. Connect over SSH and run skywave-doctor: it says how to fix that." : "Command Center can only change Wi-Fi on Raspberry Pi OS Bookworm or newer."}</p>`);
+    paint($("wfList"), `<p class="ph-fine">${w.supported ? "This Pi won't let Command Center change Wi-Fi. Connect over SSH and run skywave-doctor: it says how to fix that." : "Command Center couldn't reach NetworkManager. Tap Close and open Wi-Fi again in a moment. (Wi-Fi setup needs Raspberry Pi OS Bookworm or newer.)"}</p>`);
     paint($("wfSide"), "");
     return;
   }

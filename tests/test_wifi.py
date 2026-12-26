@@ -1,6 +1,10 @@
 """Joining another Wi-Fi network from the grown-ups screen: what is asked of nmcli, what a failed join leaves behind,
 that the networks the Pi remembers are never lost, and that the password never comes back out."""
 import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -711,3 +715,77 @@ def test_the_real_host_is_used_outside_a_demo(monkeypatch):
     assert type(wifi.host()) is doctor.Host
     monkeypatch.setenv("SKYWAVE_DEMO", "1")
     assert isinstance(wifi.host(), wifi.DemoHost) and wifi.host() is wifi.host()
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RULE = ROOT / "deploy" / "polkit" / "50-skywave-wifi.rules"
+ACTIONS = ["org.freedesktop.NetworkManager.settings.modify.system", "org.freedesktop.NetworkManager.network-control", "org.freedesktop.NetworkManager.wifi.scan"]
+
+
+def decide(user, action, tmp_path):
+    """What polkit would answer: runs the rule (with the login filled in) in node against a pretend polkit."""
+    rule = tmp_path / "rule.js"
+    rule.write_text(RULE.read_text().replace("@USER@", "skywave"))
+    js = ('const rules=[];global.polkit={Result:{YES:"yes",NO:"no"},addRule:f=>rules.push(f)};require(process.argv[1]);'
+          'const [u,a]=process.argv.slice(2);for(const f of rules){const r=f({id:a},{user:u});if(r!==undefined){console.log(r);process.exit()}}console.log("undecided")')
+    return subprocess.run(["node", "-e", js, str(rule), user, action], capture_output=True, text=True, timeout=20).stdout.strip()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node runs the polkit rule")
+def test_the_polkit_rule_lets_only_the_install_login_do_only_what_the_wifi_screen_does(tmp_path):
+    for a in ACTIONS:
+        assert decide("skywave", a, tmp_path) == "yes" and decide("someone", a, tmp_path) == "undecided"
+    for other in ("org.freedesktop.NetworkManager.enable-disable-wifi", "org.freedesktop.NetworkManager.enable-disable-network",
+                  "org.freedesktop.NetworkManager.settings.modify.global-dns", "org.freedesktop.NetworkManager.reload", "org.freedesktop.login1.reboot"):
+        assert decide("skywave", other, tmp_path) == "undecided"
+    assert decide("skywave2", ACTIONS[0], tmp_path) == "undecided"                   # the name must match whole
+    assert re.findall(r'"(org\.freedesktop\.[^"]+)"', RULE.read_text()) == ACTIONS      # nothing is named that is not listed here
+
+
+def run_allow_wifi(tmp_path, user="skywave", nmcli=True, rules_dir=True, old=None):
+    """install.sh's allow_wifi on its own, against a pretend release folder and /etc/polkit-1/rules.d."""
+    func = subprocess.run(["sed", "-n", "/^allow_wifi() {/,/^}/p", str(ROOT / "deploy" / "install.sh")], capture_output=True, text=True).stdout
+    assert func.startswith("allow_wifi() {")
+    rel, rules, bin_ = tmp_path / "rel", tmp_path / "rules.d", tmp_path / "bin"
+    (rel / "deploy" / "polkit").mkdir(parents=True)
+    shutil.copy(RULE, rel / "deploy" / "polkit")
+    bin_.mkdir()
+    if nmcli:
+        (bin_ / "nmcli").write_text("#!/bin/sh\n")
+        (bin_ / "nmcli").chmod(0o755)
+    if rules_dir:
+        rules.mkdir()
+        if old:
+            (rules / "50-skywave-wifi.rules").write_text(old)             # what an earlier install for another login left
+    script = f'note() {{ echo "NOTE $*"; }}\nREL={rel}\nTARGET_USER={user!r}\n{func}\nallow_wifi\n'
+    got = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                         env={"PATH": f"{bin_}:/usr/bin:/bin", "SKYWAVE_POLKIT": str(rules)})
+    return got, rules / "50-skywave-wifi.rules"
+
+
+def test_the_installer_writes_the_rule_for_its_login_and_only_where_networkmanager_is(tmp_path):
+    got, rule = run_allow_wifi(tmp_path)
+    assert got.returncode == 0 and rule.read_text() == RULE.read_text().replace("@USER@", "skywave") and rule.stat().st_mode & 0o777 == 0o644
+    assert not list(rule.parent.glob("*.new"))
+    assert run_allow_wifi(tmp_path / "a", nmcli=False)[1].exists() is False and run_allow_wifi(tmp_path / "b", rules_dir=False)[0].returncode == 0
+
+
+@pytest.mark.parametrize("user", ["", "-x", 'a"b', "a b", "a|b", "Ünï", "a;rm"])
+def test_a_login_name_that_could_change_the_rule_gets_no_rule(tmp_path, user):
+    got, rule = run_allow_wifi(tmp_path, user=user)
+    assert got.returncode == 0 and not rule.exists() and "will not be allowed" in got.stdout
+
+
+def test_the_rule_is_part_of_the_release_the_installer_unpacks_and_removed_with_it():
+    from tools import make_bundle
+    assert "deploy/polkit/50-skywave-wifi.rules" in make_bundle.release_files(ROOT, untracked=True)
+    text = (ROOT / "deploy" / "install.sh").read_text()
+    assert "$REL/deploy/polkit/50-skywave-wifi.rules" in text and text.count("50-skywave-wifi.rules") >= 3 and "\nallow_wifi\n" in text
+
+
+def test_a_rule_left_for_another_login_is_removed_when_this_run_gives_none(tmp_path):
+    for n, user in enumerate(("", 'a"b')):
+        got, rule = run_allow_wifi(tmp_path / str(n), user=user, old="for olduser")
+        assert got.returncode == 0 and not rule.exists()
+    got, rule = run_allow_wifi(tmp_path / "new", user="skywave", old="for olduser")
+    assert rule.read_text() == RULE.read_text().replace("@USER@", "skywave")                  # a good run replaces it

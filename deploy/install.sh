@@ -79,7 +79,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     if [ -n "$KEEP" ]; then printf '%s\n' "$KEEP" | runuser -u "$TARGET_USER" -- tee "$AUTOSTART" >/dev/null
     else rm -f "$AUTOSTART"; fi
   fi
-  rm -f /etc/lightdm/lightdm.conf.d/50-skywave-autologin.conf
+  rm -f /etc/lightdm/lightdm.conf.d/50-skywave-autologin.conf "${SKYWAVE_POLKIT:-/etc/polkit-1/rules.d}/50-skywave-wifi.rules"
   rm -rf "$ROOT"
   note "Done. Restart to leave the kiosk. (Automatic desktop login stays on: turn it off in Raspberry Pi Configuration.)"
   exit 0
@@ -175,14 +175,24 @@ ln -sfn "$ROOT/current/apps/center/bin/skywave-speaker" /usr/local/bin/skywave-s
 rfkill unblock bluetooth 2>/dev/null || true
 systemctl enable --now bluetooth 2>/dev/null || true
 
-# Changing Wi-Fi from the touchscreen (Grown-ups > Wi-Fi) is something NetworkManager allows the members of "netdev". The first
-# login Raspberry Pi OS makes already is one; a login made another way may not be, and skywave-doctor would say so.
-if command -v nmcli >/dev/null 2>&1 && getent group netdev >/dev/null 2>&1; then
-  case " $(id -nG "$TARGET_USER") " in
-    *" netdev "*) ;;
-    *) usermod -aG netdev "$TARGET_USER" && note "added $TARGET_USER to the netdev group, so the touchscreen can change Wi-Fi" ;;
+# Changing Wi-Fi from the touchscreen (Grown-ups > Wi-Fi) needs NetworkManager's say-so. Command Center's service has no desktop
+# login session, so by default NetworkManager would ask for a password nobody can type (the netdev group does not help: it
+# only counts for a person at a session). This rule lets this one login look for networks, change saved connections and bring
+# them up or down: that covers every saved connection (wired and VPN too), for every process of that login, so it is for the
+# Pi's one trusted login. It does not let it switch Wi-Fi or networking off. A rule left by an earlier install for another
+# login is removed whenever this run does not write a new one.
+allow_wifi() {
+  local dir="${SKYWAVE_POLKIT:-/etc/polkit-1/rules.d}" rule
+  rule="$dir/50-skywave-wifi.rules"
+  [ -d "$dir" ] && command -v nmcli >/dev/null 2>&1 || return 0          # no NetworkManager: nothing to allow
+  case "$TARGET_USER" in
+    ''|-*|*[!a-z0-9_-]*) rm -f "$rule" || true; note "the login name $TARGET_USER is unusual: the touchscreen will not be allowed to change Wi-Fi"; return 0 ;;
   esac
-fi
+  if ! { sed -e "s|@USER@|$TARGET_USER|g" "$REL/deploy/polkit/50-skywave-wifi.rules" > "$rule.new" && chmod 644 "$rule.new" && mv "$rule.new" "$rule"; }; then
+    rm -f "$rule.new" "$rule" || true; note "could not write $rule: the touchscreen will not be able to change Wi-Fi"
+  fi
+}
+allow_wifi
 
 # ---- 5. data ----
 say "Putting the sky data in place"

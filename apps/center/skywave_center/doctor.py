@@ -278,11 +278,12 @@ def check_wifi(h: Host) -> Check:
     from . import wifi              # wifi.py uses this module's Host, so it is imported only when asked
     can = wifi.allowed(h)
     if can is None:
-        return Check("wifi setup", "warn", "this Pi doesn't use NetworkManager (Raspberry Pi OS Bookworm or newer does), "
-                     "so the touchscreen can't change Wi-Fi", "use Raspberry Pi OS Bookworm or newer, or change Wi-Fi over SSH")
+        return Check("wifi setup", "warn", "couldn't ask NetworkManager about changing Wi-Fi (an older Raspberry Pi OS has none; or it was busy)",
+                     "run skywave-doctor again; if it stays, Wi-Fi can only be changed over SSH on this Pi")
     if not can:
         return Check("wifi setup", "warn", "this login isn't allowed to change Wi-Fi, so the touchscreen's Wi-Fi setup won't work away from home",
-                     "sudo usermod -aG netdev " + (os.environ.get("USER") or "<login>") + " && sudo reboot")
+                     "run the installer again (sudo bash install.sh from the release bundle; skywave-update does it for a newer build): "
+                     "it adds the polkit rule in /etc/polkit-1/rules.d")
     return Check("wifi setup", "ok", "the touchscreen can join another Wi-Fi network (grown-ups, Wi-Fi)")
 
 

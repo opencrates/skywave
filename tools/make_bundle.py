@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE = ("apps/center", "kit", "deploy/systemd", "deploy/release-signers", "deploy/recover.sh", "LICENSE", "LICENSE-content")
+INCLUDE = ("apps/center", "kit", "deploy/systemd", "deploy/polkit", "deploy/release-signers", "deploy/recover.sh", "LICENSE", "LICENSE-content")
 EXCLUDE_PARTS = {"__pycache__", ".pytest_cache"}
 PI_PLATFORMS = ("manylinux_2_28_aarch64", "manylinux_2_17_aarch64", "manylinux2014_aarch64")
 ZCTA_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip"

@@ -1,0 +1,18 @@
+// Installed by the Skywave installer (deploy/install.sh) as /etc/polkit-1/rules.d/50-skywave-wifi.rules, with @USER@ filled in.
+//
+// Grown-ups > Wi-Fi on the touchscreen runs `nmcli` as the Pi's login from Command Center's systemd service. That service has
+// no desktop login session, and NetworkManager only lets a person at an active session change Wi-Fi without a password, so
+// without this rule it would ask for a password nobody can type. The rule lets that one login do exactly what the screen
+// does (look for networks, add or change a saved connection, bring one up or down) and nothing else NetworkManager guards,
+// such as switching Wi-Fi or networking off. Those three actions cover every saved connection (wired and VPN too) and every
+// process of that login, so this is for the Pi's one trusted login. Everything on the screen is behind the grown-up PIN.
+polkit.addRule(function(action, subject) {
+  var ours = [
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.wifi.scan"
+  ];
+  if (subject.user == "@USER@" && ours.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+});

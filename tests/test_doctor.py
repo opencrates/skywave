@@ -42,6 +42,7 @@ WPCTL_NO_USB = """Audio
 GOOD_PS = "812 /usr/lib/chromium/chromium --kiosk --autoplay-policy=no-user-gesture-required http://localhost:8080/\n" \
           "830 /usr/lib/chromium/chromium --type=renderer --lang=en-US"
 INPUT = 'I: Bus=0003\nN: Name="10-0038 generic ft5x06 (79)"\nH: Handlers=mouse2 event4\n\nN: Name="Logitech Mouse"\n'
+PERMISSIONS = "\n".join(f"org.freedesktop.NetworkManager.{p}:yes" for p in ("network-control", "settings.modify.system", "wifi.scan")) + "\n"
 STATUS = {"ok": True, "missions": [1], "configured": True, "timezone": "America/Chicago"}
 
 
@@ -57,7 +58,7 @@ class Pi(doctor.Host):
         name = cmd[0]
         assert cmd in ([ "pgrep", "-af", "chromium"], ["wpctl", "status"], ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
                        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"], ["vcgencmd", "get_throttled"],
-                       ["vcgencmd", "measure_temp"]) or name == "pw-play", cmd
+                       ["vcgencmd", "measure_temp"], ["nmcli", "-t", "general", "permissions"]) or name == "pw-play", cmd
         if name == "pgrep":
             return self.b.get("pgrep", (0, GOOD_PS))
         if name == "wpctl" and cmd[1] == "status":
@@ -72,6 +73,8 @@ class Pi(doctor.Host):
             return self.b.get("temp", (0, "temp=52.1'C"))
         if name == "pw-play":
             return self.b.get("pw-play", (0, ""))
+        if name == "nmcli":
+            return self.b.get("nmcli", (0, PERMISSIONS))
         raise AssertionError(cmd)
 
     def read(self, path):
@@ -105,7 +108,7 @@ def by_name(h):
 def test_a_healthy_pi_is_all_ok():
     got = by_name(Pi())
     assert {c.status for c in got.values()} == {"ok"}
-    assert list(got) == ["server", "setup", "screen", "display", "touch", "sound", "clock", "internet", "power", "heat", "room"]
+    assert list(got) == ["server", "setup", "screen", "display", "touch", "sound", "clock", "internet", "wifi setup", "power", "heat", "room"]
     assert "connected (DSI-2, 720x1280)" in got["display"].detail and "volume 60%" in got["sound"].detail
     assert "ft5x06" in got["touch"].detail
 
@@ -897,3 +900,11 @@ def test_the_report_flag_prints_only_the_report(capsys):
     out = io.StringIO()
     assert doctor.main(["--report"], Reporting(), out) == 0
     assert out.getvalue().startswith("Skywave support report") and "== Session log" in out.getvalue()
+
+
+def test_wifi_setup_is_checked_because_the_touchscreen_needs_permission_to_change_it():
+    assert by_name(Pi())["wifi setup"].status == "ok"
+    denied = by_name(Pi(nmcli=(0, PERMISSIONS.replace("settings.modify.system:yes", "settings.modify.system:auth"))))["wifi setup"]
+    assert denied.status == "warn" and "netdev" in denied.fix and "reboot" in denied.fix
+    older = by_name(Pi(nmcli=(127, "No such file or directory: 'nmcli'")))["wifi setup"]
+    assert older.status == "warn" and "NetworkManager" in older.detail

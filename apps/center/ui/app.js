@@ -63,7 +63,7 @@ const GEAR_ICON = { rain: "i-umbrella", snow: "i-snow", coat: "i-jacket", jacket
 /* ---- navigation ---- */
 function show(id) {
   if (id === "home" && !REVEAL.awake) return openCode(true);       // nothing else until the Mission 1 code is typed
-  if (id !== "grownup") closePhone();
+  if (id !== "grownup") { closePhone(); closeWifi(); }
   if (id !== "alarmset") closeTyper();
   if (id === "bedside") { $("pop").hidden = $("form").hidden = true; F = null; holdCheers(true); }  // an alarm: good news waits until it's over
   else if (id !== "sky") closePop();
@@ -493,29 +493,38 @@ $("alMessage").addEventListener("click", () => {
 const RISE = "Rise and shine!";
 let MESSAGE_MAX = 60, TY = null;
 const KEY_ROWS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.!?"];
-function typeWords(title, text, max, done) {
-  TY = { text, max, done, shift: null };
+const SYMBOL_ROWS = ["1234567890", "!@#$%^&*()", "-_=+[]{};:", "'\"\\|/<>~`,."];
+/* plain: for a password or a network's name. Typed exactly (no capital after a full stop, nothing trimmed) with a page
+   of symbols. */
+function typeWords(title, text, max, done, plain = false) {
+  TY = { text, max, done, shift: null, plain, symbols: false };
   $("tyTitle").textContent = title; drawTyper(); $("typer").hidden = false; $("tyKeys").querySelector("[data-ty='done']").focus({ preventScroll: true });
 }
-const tyCapital = () => TY.shift ?? /(^|[.!?] )$/.test(TY.text);
+const tyCapital = () => TY.shift ?? (!TY.plain && /(^|[.!?] )$/.test(TY.text));
 function drawTyper() {
   const up = tyCapital();
   $("tyText").innerHTML = `${esc(TY.text).replace(/ $/, "&nbsp;")}<i class="caret on"></i>`;
   $("tyLeft").textContent = TY.max - TY.text.length;
-  paint($("tyKeys"), KEY_ROWS.map(r => `<div>${[...r].map(k => { const c = up ? k.toUpperCase() : k; return `<button type="button" data-ty-key="${esc(c)}">${esc(c)}</button>`; }).join("")}</div>`).join("")
-    + `<div class="ty-last"><button type="button" data-ty="shift" aria-pressed="${up}">Shift</button><button type="button" data-ty="space">Space</button><button type="button" data-ty="back" aria-label="Delete">⌫</button><button type="button" data-ty="clear">Clear</button><button type="button" class="go" data-ty="done">Done</button></div>`);
+  const key = (c, label = c) => `<button type="button" data-ty-key="${esc(c)}">${esc(label)}</button>`;
+  const rows = TY.symbols ? SYMBOL_ROWS.map(r => `<div>${[...r].map(k => key(k)).join("")}</div>`)
+    : KEY_ROWS.map(r => `<div>${[...r].map(k => key(up ? k.toUpperCase() : k)).join("")}</div>`);
+  const tail = `<button type="button" data-ty="space">Space</button><button type="button" data-ty="back" aria-label="Delete">⌫</button><button type="button" data-ty="clear">Clear</button><button type="button" class="go" data-ty="done">Done</button>`;
+  const head = TY.symbols ? `<button type="button" data-ty="symbols">abc</button>`
+    : `<button type="button" data-ty="shift" aria-pressed="${up}">Shift</button>${TY.plain ? `<button type="button" data-ty="symbols">#+=</button>` : ""}`;
+  paint($("tyKeys"), rows.join("") + `<div class="ty-last${TY.plain && !TY.symbols ? " plain" : ""}">${head}${tail}</div>`);
 }
 function tyPress(what, key) {
   if (!TY) return;
-  if (what === "done") { const t = TY; closeTyper(); return t.done(t.text.trim().replace(/\s+/g, " ")); }
-  if (what === "shift") TY.shift = !tyCapital();
+  if (what === "done") { const t = TY; closeTyper(); return t.done(t.plain ? t.text : t.text.trim().replace(/\s+/g, " ")); }
+  if (what === "symbols") TY.symbols = !TY.symbols;
+  else if (what === "shift") TY.shift = !tyCapital();
   else if (what === "back") TY.text = [...TY.text].slice(0, -1).join("");
   else if (what === "clear") TY.text = "";
   else if (TY.text.length + key.length <= TY.max) TY.text += key;
-  if (what !== "shift") TY.shift = null;
+  if (what !== "shift" && what !== "symbols") TY.shift = null;
   drawTyper();
 }
-function closeTyper() { $("typer").hidden = true; TY = null; }
+function closeTyper() { $("typer").hidden = true; TY = null; $("tyText").innerHTML = ""; }       // (a typed password doesn't stay on the page)
 $("tyKeys").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
   tyPress(b.dataset.ty, b.dataset.ty === "space" ? " " : b.dataset.tyKey);
   if (TY && e.detail) $("tyKeys").querySelector("[data-ty='done']").focus({ preventScroll: true });      // after a tap, a real keyboard's Enter still means Done
@@ -1394,6 +1403,81 @@ $("guPhone").addEventListener("click", () => phoneDo("phone"));
 $("phBody").addEventListener("click", e => { const b = e.target.closest("[data-phone]"); if (b) phoneDo(b.dataset.phone); });
 function closePhone() { PHONE_ASK++; $("phone").hidden = true; $("phBody").innerHTML = ""; }        // the code doesn't stay on the page
 $("phClose").addEventListener("click", closePhone);
+
+/* ---- Wi-Fi, away from home: join another network. The ones Command Center remembers (home) stay. ---- */
+let WIFI = null, WIFI_ASK = 0, WIFI_BUSY = false, WIFI_AGAIN = null;        // WIFI_AGAIN: a remembered network that wouldn't join, to try a new password on
+const wfBars = n => n >= 75 ? "▂▄▆█" : n >= 50 ? "▂▄▆" : n >= 25 ? "▂▄" : "▂";
+async function wifiDo(body) {
+  const ask = ++WIFI_ASK, r = await grownup(body);
+  if (ask !== WIFI_ASK) return null;                          // closed, or the grown-up has left
+  return r;
+}
+async function openWifi() {
+  WIFI_AGAIN = null;
+  paint($("wfList"), ""); paint($("wfSide"), ""); $("wfMsg").textContent = "Looking for networks…"; $("wifi").hidden = false;
+  await lookWifi();
+}
+async function lookWifi() {
+  $("wfMsg").textContent = "Looking for networks…";
+  const r = await wifiDo({ do: "wifi" });
+  if (!r) return;
+  $("wfMsg").textContent = r.ok ? "" : r.data.error || "Couldn't look. Try again.";
+  if (r.ok) drawWifi(r.data.wifi);
+}
+function drawWifi(w) {
+  WIFI = w;
+  if (!w.supported || !w.can) {
+    paint($("wfList"), `<p class="ph-fine">${w.supported ? "This Pi won't let Command Center change Wi-Fi. Connect over SSH and run skywave-doctor: it says how to fix that." : "Command Center can only change Wi-Fi on Raspberry Pi OS Bookworm or newer."}</p>`);
+    paint($("wfSide"), "");
+    return;
+  }
+  paint($("wfList"), w.networks.map(n => {
+    const tags = [n.in_use && "CONNECTED", n.saved && !n.in_use && "REMEMBERED", n.kind === "unsupported" && "NEEDS A USER NAME: CAN'T JOIN"].filter(Boolean).join(" · ");
+    return `<button type="button" class="opt wf-net" data-ssid="${esc(n.ssid)}"${n.kind === "unsupported" ? ' data-no="1" disabled' : ""}${n.in_use ? ' aria-pressed="true"' : ""}>`
+      + `<span class="wf-name">${esc(n.ssid)}${tags ? `<small>${esc(tags)}</small>` : ""}</span>`
+      + `<span class="wf-bars" aria-hidden="true">${wfBars(n.signal)}</span>`
+      + (n.kind === "password" ? `<svg class="wf-lock" aria-label="Needs a password" role="img"><use href="#i-lock"/></svg>` : `<span></span>`) + `</button>`;
+  }).join("") || `<p class="ph-fine">No networks in range. Move closer to the router, then tap Look again.</p>`);
+  paint($("wfSide"), `<p class="wf-now">${w.connected ? `On ${esc(w.connected)}` : "Not on Wi-Fi"}</p>`
+    + (w.saved.length ? `<p class="ph-fine">Remembered: ${esc(w.saved.join(", "))}. Joining another network keeps these, so Command Center goes back to them at home.</p>` : "")
+    + (WIFI_AGAIN ? `<button type="button" class="opt" data-wf="again">New password for ${esc(WIFI_AGAIN)}</button>` : "")
+    + `<button type="button" class="opt" data-wf="look">Look again</button><button type="button" class="opt" data-wf="hidden">Network not listed</button>`);
+}
+function wifiBusy(on) {
+  WIFI_BUSY = on;
+  for (const b of $("wifi").querySelectorAll(".wf-net, [data-wf]")) b.disabled = on || b.dataset.no === "1";
+}
+async function wifiJoin(ssid, password, hidden) {
+  if (WIFI_BUSY) return;
+  const ask = ++WIFI_ASK;                                       // a look still on its way must not draw over this
+  wifiBusy(true);
+  $("wfMsg").textContent = `Joining ${ssid}… this can take up to half a minute.`;
+  const r = await grownup({ do: "wifi-join", ssid, password: password || undefined, hidden: hidden || undefined });
+  wifiBusy(false);
+  if (ask !== WIFI_ASK || $("wifi").hidden) return;             // the grown-up left (or left and came back) while it joined
+  $("wfMsg").textContent = r.data.say || r.data.error || "Couldn't join. Try again.";
+  WIFI_AGAIN = r.ok ? null : r.data.again ? ssid : null;
+  if (r.data.wifi) drawWifi(r.data.wifi); else if (WIFI) drawWifi(WIFI);
+}
+const wifiPassword = (ssid, hidden) => typeWords(`Wi-Fi password for ${ssid}${hidden ? " (none? tap Done)" : ""}`, "", 64, pw => {
+  if (!pw && !hidden) { $("wfMsg").textContent = "Type the password, then tap Done."; return; }
+  wifiJoin(ssid, pw, hidden);
+}, true);
+$("wfList").addEventListener("click", e => {
+  const b = e.target.closest("[data-ssid]"); if (!b || WIFI_BUSY) return;
+  const n = (WIFI?.networks || []).find(x => x.ssid === b.dataset.ssid); if (!n) return;
+  if (n.in_use) $("wfMsg").textContent = `Already on ${n.ssid}.`;
+  else if (n.kind === "password" && !n.saved) wifiPassword(n.ssid, false); else wifiJoin(n.ssid);
+});
+$("wfSide").addEventListener("click", e => {
+  const b = e.target.closest("[data-wf]"); if (!b || WIFI_BUSY) return;
+  if (b.dataset.wf === "look") lookWifi();
+  else if (b.dataset.wf === "again") wifiPassword(WIFI_AGAIN, false);
+  else typeWords("Network name", "", 32, name => { if (name) wifiPassword(name, true); }, true);
+});
+function closeWifi() { WIFI_ASK++; WIFI_AGAIN = null; WIFI = null; $("wifi").hidden = true; paint($("wfList"), ""); paint($("wfSide"), ""); $("wfMsg").textContent = ""; }
+$("wfClose").addEventListener("click", closeWifi);
+$("guWifi").addEventListener("click", openWifi);
 
 /* ---- turn the screen around: for a panel that ended up mounted the other way up ---- */
 function setFlip(on) { FLIP = !!on; try { localStorage.setItem("flip", FLIP ? "1" : "0"); } catch (e) {} fit(); }

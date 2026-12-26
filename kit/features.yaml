@@ -70,6 +70,10 @@ features:
   mission: 1
   title: A note from a grown-up's phone, shown when the alarm rings (off until a grown-up turns it on)
   status: built
+- id: wifi-setup
+  mission: 1
+  title: A grown-up joins another Wi-Fi network from the touchscreen (away from home), keeping the saved ones
+  status: built
 - id: overnight-report
   mission: 1
   title: Wake-up report

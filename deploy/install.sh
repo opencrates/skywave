@@ -175,6 +175,15 @@ ln -sfn "$ROOT/current/apps/center/bin/skywave-speaker" /usr/local/bin/skywave-s
 rfkill unblock bluetooth 2>/dev/null || true
 systemctl enable --now bluetooth 2>/dev/null || true
 
+# Changing Wi-Fi from the touchscreen (Grown-ups > Wi-Fi) is something NetworkManager allows the members of "netdev". The first
+# login Raspberry Pi OS makes already is one; a login made another way may not be, and skywave-doctor would say so.
+if command -v nmcli >/dev/null 2>&1 && getent group netdev >/dev/null 2>&1; then
+  case " $(id -nG "$TARGET_USER") " in
+    *" netdev "*) ;;
+    *) usermod -aG netdev "$TARGET_USER" && note "added $TARGET_USER to the netdev group, so the touchscreen can change Wi-Fi" ;;
+  esac
+fi
+
 # ---- 5. data ----
 say "Putting the sky data in place"
 # Everything in the login's own folder is done AS that login: a link planted there must never steer root anywhere.

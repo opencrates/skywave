@@ -16,7 +16,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import clock, feeds, phone, play, reveal, setup, tonight, unlock
+from . import clock, feeds, phone, play, reveal, setup, tonight, unlock, wifi
 from .config import RULES, Settings
 from .missions import MANIFESTS, m01_sky
 
@@ -62,6 +62,7 @@ def demo_reset(configured: bool = True, fresh: bool = False) -> None:
     _testing["until"] = None
     m01_sky.SILENCED["by"] = None
     play.reset()
+    wifi.demo_reset()
     with _cache_lock:
         _cache.clear()
 
@@ -311,10 +312,13 @@ class Handler(SimpleHTTPRequestHandler):
             if body is None:
                 return self._json(400, {"error": "Send JSON."})
             try:
-                if path == "/api/grownup" and isinstance(body, dict) and body.get("do") in phone.DOES:
+                if path == "/api/grownup" and isinstance(body, dict) and body.get("do") in phone.DOES + wifi.DOES:
                     with _write_lock:
                         no = play.refused(settings(), body)
-                    return self._json(*(no or phone.grownup(play.door(), body["do"])))      # its disk and network never hold up Silence
+                    if no:
+                        return self._json(*no)
+                    # their disk and network (a Wi-Fi join takes up to half a minute) never hold up Silence
+                    return self._json(*(phone.grownup(play.door(), body["do"]) if body["do"] in phone.DOES else wifi.grownup(wifi.host(), body)))
                 with _write_lock:                    # settings read inside the lock: a PIN just changed is the PIN
                     s = settings()
                     if s.lat is None:

@@ -474,6 +474,8 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
   await page.locator("#guPhone").click(); await expect(page.locator("[data-phone=phone-on]")).toBeVisible(); await look("phone notes off");
   await page.locator("[data-phone=phone-on]").click(); await expect(page.locator(".ph-qr")).toBeVisible(); await look("phone notes on");
   await page.locator("[data-phone=phone-off]").click(); await expect(page.locator("[data-phone=phone-on]")).toBeVisible(); await page.locator("#phClose").click();
+  await page.locator("#guWifi").click(); await expect(page.locator(".wf-net").first()).toBeVisible(); await look("wifi");
+  await page.locator("#wfClose").click(); await expect(page.locator("#wifi")).toBeHidden();
   await page.locator("#guSetup").click(); await expect(page.locator("#setup")).toBeVisible(); await look("setup");
 
   await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:35", days: ["sat"], glow_minutes: 10 } });
@@ -1219,4 +1221,125 @@ test("an older answer never undoes the direction the kid just picked", async ({ 
   await expect(page.locator("#winSide h1")).toHaveText("Your window faces south");
   answer(); await page.waitForTimeout(300);
   await expect(page.locator("#winSide h1")).toHaveText("Your window faces south");
+});
+
+// ---- Wi-Fi, away from home (a pretend Pi: Home Wi-Fi is remembered and connected; Grandparents has the password "grandparents") ----
+async function wifiScreen(page) {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await page.locator("#guWifi").click();
+  await expect(page.locator(".wf-net").first()).toBeVisible();
+}
+
+test("a grown-up joins another Wi-Fi network on the touchscreen, and the home network stays remembered", async ({ page }) => {
+  await wifiScreen(page);
+  await expect(page.locator("#wfSide .wf-now")).toHaveText("On Home Wi-Fi");
+  await expect(page.locator(".wf-net .wf-name")).toHaveText([/^Home Wi-Fi\s*CONNECTED$/, /^Grandparents$/, /^Office 802.1X\s*NEEDS A USER NAME: CAN'T JOIN$/, /^Corner Cafe$/, /^Neighbour: 5G$/]);
+  await expect(page.locator(".wf-net[data-ssid='Office 802.1X']")).toBeDisabled();
+  await expect(page.locator(".wf-net[data-ssid='Grandparents'] .wf-lock")).toBeVisible();
+  await expect(page.locator(".wf-net[data-ssid='Corner Cafe'] .wf-lock")).toHaveCount(0);
+  await accessible(page);
+  expect(await problems(page)).toEqual([]);
+
+  await page.locator(".wf-net[data-ssid='Grandparents']").click();                        // a secured network that is new: ask for the password
+  await expect(page.locator("#tyTitle")).toHaveText("Wi-Fi password for Grandparents");
+  expect(await problems(page)).toEqual([]);
+  await page.keyboard.type("not-it-1234");
+  await page.locator("[data-ty=done]").click();
+  await expect(page.locator("#wfMsg")).toHaveText("Couldn't join Grandparents. Is the password right?");
+  await expect(page.locator("#tyText")).toHaveText("");                                    // the typed password doesn't stay on the page
+  expect(await page.locator("body").innerText()).not.toContain("not-it-1234");
+  await expect(page.locator("#wfSide .wf-now")).toHaveText("On Home Wi-Fi");                // a try that failed changed nothing
+  await expect(page.locator("#wfSide")).not.toContainText("New password for");
+
+  await page.locator(".wf-net[data-ssid='Grandparents']").click();
+  await page.keyboard.type("grandparents");
+  await page.locator("[data-ty=done]").click();
+  await expect(page.locator("#wfMsg")).toHaveText("Joined Grandparents. The internet answers.");
+  await expect(page.locator("#wfSide .wf-now")).toHaveText("On Grandparents");
+  await expect(page.locator("#wfSide")).toContainText("Remembered: Home Wi-Fi, Grandparents.");
+  await expect(page.locator(".wf-net").first()).toContainText("Grandparents");             // the one in use comes first
+  await expect(page.locator(".wf-net").first()).toContainText("CONNECTED");
+
+  await page.locator(".wf-net[data-ssid='Home Wi-Fi']").click();                           // a remembered one: no password asked for
+  await expect(page.locator("#wfMsg")).toHaveText("Joined Home Wi-Fi. The internet answers.");
+  await expect(page.locator("#typer")).toBeHidden();
+  await expect(page.locator("#wfSide .wf-now")).toHaveText("On Home Wi-Fi");
+  await page.locator(".wf-net[data-ssid='Home Wi-Fi']").click();                           // the one already in use: nothing to do
+  await expect(page.locator("#wfMsg")).toHaveText("Already on Home Wi-Fi.");
+  await page.locator("#wfClose").click();
+  await expect(page.locator("#wifi")).toBeHidden();
+});
+
+test("an open network needs no password, and a network that isn't listed is joined by typing its name", async ({ page }) => {
+  await wifiScreen(page);
+  await page.locator(".wf-net[data-ssid='Corner Cafe']").click();
+  await expect(page.locator("#wfMsg")).toHaveText("Joined Corner Cafe. The internet answers.");
+  await page.locator("[data-wf=hidden]").click();
+  await expect(page.locator("#tyTitle")).toHaveText("Network name");
+  await page.keyboard.type("Nowhere");
+  await page.locator("[data-ty=done]").click();
+  await expect(page.locator("#tyTitle")).toHaveText("Wi-Fi password for Nowhere (none? tap Done)");
+  await page.locator("[data-ty=done]").click();
+  await expect(page.locator("#wfMsg")).toHaveText("Can't see Nowhere from here. Move closer, or check the name.");
+  await expect(page.locator("#wfSide .wf-now")).toHaveText("On Corner Cafe");
+});
+
+test("the password keyboard types exactly what is tapped: no capital after a full stop, symbols on a second page, nothing trimmed", async ({ page }) => {
+  await wifiScreen(page);
+  await page.locator(".wf-net[data-ssid='Grandparents']").click();
+  const text = page.locator("#tyText");
+  await page.locator("[data-ty-key=a]").click();
+  await page.locator("[data-ty-key='.']").click();
+  await page.locator("[data-ty=space]").click();
+  await page.locator("[data-ty-key=b]").click();                                          // still lower case: this is not a sentence
+  await expect(text).toHaveText("a. b");
+  await page.locator("[data-ty=shift]").click();
+  await page.locator("[data-ty-key=C]").click();
+  await expect(page.locator("[data-ty-key=c]")).toBeVisible();                              // one capital, then back to lower case
+  await page.locator("[data-ty=symbols]").click();
+  await expect(page.locator("[data-ty=shift]")).toHaveCount(0);
+  for (const k of ["#", "\\", '"', "%"]) await page.locator("#tyKeys button", { hasText: k }).click();
+  await expect(text).toHaveText('a. bC#\\"%');
+  await accessible(page);
+  expect(await problems(page)).toEqual([]);
+  await page.locator("[data-ty=symbols]").click();
+  await expect(page.locator("[data-ty-key=q]")).toBeVisible();
+  await page.locator("[data-ty=space]").click(); await page.locator("[data-ty=space]").click();
+  await expect(page.locator("#tyLeft")).toHaveText(String(64 - 'a. bC#\\"%'.length - 2));
+  await page.keyboard.type("x".repeat(80));
+  await expect(page.locator("#tyLeft")).toHaveText("0");
+  const sent = page.waitForRequest(r => r.url().endsWith("/api/grownup") && /wifi-join/.test(r.postData() || ""));
+  await page.locator("[data-ty=done]").click();
+  expect(JSON.parse((await sent).postData()).password).toBe('a. bC#\\"%  ' + "x".repeat(64 - 'a. bC#\\"%'.length - 2));              // sent as typed, spaces and all
+  await expect(page.locator("#wfMsg")).toHaveText("A Wi-Fi password is 8 to 63 characters.");      // (64 is only for the raw 64-digit kind, which this isn't)
+});
+
+test("leaving the grown-ups screen while a Wi-Fi answer is on its way never draws it afterwards", async ({ page }) => {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  let answer; const held = new Promise(r => { answer = r; });
+  await page.route("**/api/grownup", async r => { if (!/"do":"wifi"/.test(r.request().postData() || "")) return r.continue(); const real = await r.fetch(); await held; await r.fulfill({ response: real }); });
+  await page.locator("#guWifi").click();
+  await page.locator("#wfClose").click();
+  const done = page.waitForResponse("**/api/grownup"); answer(); await done;
+  await page.waitForTimeout(200);
+  await expect(page.locator("#wifi")).toBeHidden();
+  await expect(page.locator(".wf-net")).toHaveCount(0);
+  await page.unroute("**/api/grownup");
+});
+
+test("a Pi that won't let Command Center change Wi-Fi says so instead of showing a list that can't work", async ({ page }) => {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await page.route("**/api/grownup", r => /"do":"wifi"/.test(r.request().postData() || "")
+    ? r.fulfill({ json: { ok: true, wifi: { supported: true, can: false, connected: null, saved: [], networks: [] } } }) : r.continue());
+  await page.locator("#guWifi").click();
+  await expect(page.locator("#wfList")).toContainText("won't let Command Center change Wi-Fi");
+  await expect(page.locator("#wfList")).toContainText("skywave-doctor");
+  await expect(page.locator(".wf-net")).toHaveCount(0);
+  await page.unroute("**/api/grownup");
 });

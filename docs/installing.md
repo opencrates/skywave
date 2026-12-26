@@ -52,6 +52,20 @@ the phones that have the old one. The home network carries the note and the key 
 watch its traffic could read or change the note, and nothing more. The PIN never goes over the network. If the router gives
 the Pi a new address, scan the code again.
 
+## Wi-Fi away from home
+
+**Grown-ups > Wi-Fi** (behind the PIN) lists the networks the Pi can see and joins one: tap it, type its password on the
+touchscreen's keyboard (or a plugged-in one), done. It is for a Command Center taken to a relative's house; at home nothing
+about Wi-Fi needs it. Joining adds a network to the ones NetworkManager already remembers, so the home network stays and the Pi
+goes back to it when it is in range (`skywave_center/wifi.py`). A try that fails removes the connection it made and brings the
+network that was up back. A remembered network joins without a password; **New password for ...** replaces a stale one.
+
+It runs `nmcli`, so it needs Raspberry Pi OS Bookworm or newer, and the login Command Center runs as must be allowed by
+NetworkManager to change connections (members of the `netdev` group are; the installer adds the login if it is not one, and
+`skywave-doctor` has a "wifi setup" check). Not supported, and said so on the screen: networks that need a user name as well as a
+password (school and work), WEP, and sign-in web pages. The password goes to `nmcli` once and Command Center keeps no copy;
+NetworkManager stores it as for any network. Demo mode uses a pretend Pi (`DemoHost`), never the real network.
+
 ## The portrait panel
 
 The Touch Display 2 is 720x1280. Rather than rotate the desktop and calibrate touch (which cannot be tested without the

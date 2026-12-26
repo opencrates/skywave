@@ -26,7 +26,7 @@ async function problems(page) {
     const scrolls = el => /(auto|scroll)/.test(getComputedStyle(el).overflowY + getComputedStyle(el).overflowX);
 
     const $ = id => document.getElementById(id);
-    const layer = [$("form"), $("typer"), $("phone"), $("pop")].find(x => x && !x.hidden) || document.querySelector(".screen:not([hidden])");
+    const layer = [$("form"), $("typer"), $("wifi"), $("phone"), $("pop")].find(x => x && !x.hidden) || document.querySelector(".screen:not([hidden])");
     const stage = $("stage").getBoundingClientRect();
     // a button scrolled out of sight inside a scrolling list is not sticking out: a finger scrolls to it
     const scrolledAway = b => { for (let a = b.parentElement; a && a !== layer; a = a.parentElement) if (scrolls(a) && !within(b.getBoundingClientRect(), a.getBoundingClientRect())) return true; return false; };

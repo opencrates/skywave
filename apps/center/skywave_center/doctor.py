@@ -273,6 +273,19 @@ def check_feeds(h: Host) -> Check:
                  "check the Wi-Fi; the screen still works from what it saved")
 
 
+def check_wifi(h: Host) -> Check:
+    """Can a grown-up change the Wi-Fi from the touchscreen (grown-ups screen, "Wi-Fi")? Not needed at home."""
+    from . import wifi              # wifi.py uses this module's Host, so it is imported only when asked
+    can = wifi.allowed(h)
+    if can is None:
+        return Check("wifi setup", "warn", "this Pi doesn't use NetworkManager (Raspberry Pi OS Bookworm or newer does), "
+                     "so the touchscreen can't change Wi-Fi", "use Raspberry Pi OS Bookworm or newer, or change Wi-Fi over SSH")
+    if not can:
+        return Check("wifi setup", "warn", "this login isn't allowed to change Wi-Fi, so the touchscreen's Wi-Fi setup won't work away from home",
+                     "sudo usermod -aG netdev " + (os.environ.get("USER") or "<login>") + " && sudo reboot")
+    return Check("wifi setup", "ok", "the touchscreen can join another Wi-Fi network (grown-ups, Wi-Fi)")
+
+
 def check_power(h: Host) -> Check:
     rc, out = h.run(["vcgencmd", "get_throttled"])
     m = re.search(r"0x([0-9a-fA-F]+)", out)
@@ -315,7 +328,7 @@ def run_all(h: Host | None = None) -> list[Check]:
     saved = saved_speaker(h.data_dir)
     return [server, check_setup(status), check_kiosk(h), check_display(h), check_touch(h), check_sound(h),
             *([check_bluetooth(h, saved)] if saved else []),
-            check_clock(h), check_feeds(h), check_power(h), check_heat(h), check_room(h)]
+            check_clock(h), check_feeds(h), check_wifi(h), check_power(h), check_heat(h), check_room(h)]
 
 
 # ---------- a tone, to hear the speaker ----------

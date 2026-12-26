@@ -133,6 +133,10 @@ def test_the_version_is_the_commit_and_says_dirty_when_the_files_differ(tmp_path
     assert re.fullmatch(f"1.2.3-{sha}-dirty[0-9a-f]{{6}}", mb.version(tmp_path))
 
 
+def test_the_wifi_permission_rule_is_in_the_release_the_installer_reads_it_from():
+    assert "deploy/polkit/50-skywave-wifi.rules" in mb.release_files(ROOT, untracked=True)
+
+
 def test_release_files_are_tracked_files_and_a_stray_one_is_refused(tmp_path):
     git_repo(tmp_path)
     assert mb.release_files(tmp_path) == ["kit/a.yaml"]

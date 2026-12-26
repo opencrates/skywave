@@ -476,6 +476,8 @@ test(`every screen, pop-up and form is laid out cleanly at 1280x720, with ${font
   await page.locator("[data-phone=phone-off]").click(); await expect(page.locator("[data-phone=phone-on]")).toBeVisible(); await page.locator("#phClose").click();
   await page.locator("#guWifi").click(); await expect(page.locator(".wf-net").first()).toBeVisible(); await look("wifi");
   await page.locator("#wfClose").click(); await expect(page.locator("#wifi")).toBeHidden();
+  await page.locator("#guUpdate").click(); await expect(page.locator("#upLast")).toContainText("hasn't looked"); await look("updates");
+  await page.locator("#upClose").click(); await expect(page.locator("#upd")).toBeHidden();
   await page.locator("#guSetup").click(); await expect(page.locator("#setup")).toBeVisible(); await look("setup");
 
   await request.post("/api/alarm/settings", { data: { enabled: true, time: "18:35", days: ["sat"], glow_minutes: 10 } });
@@ -1341,5 +1343,78 @@ test("a Pi that won't let Command Center change Wi-Fi says so instead of showing
   await expect(page.locator("#wfList")).toContainText("won't let Command Center change Wi-Fi");
   await expect(page.locator("#wfList")).toContainText("skywave-doctor");
   await expect(page.locator(".wf-net")).toHaveCount(0);
+  await page.unroute("**/api/grownup");
+});
+
+// ---- software updates: what is installed, and a look now ----
+async function updateScreen(page) {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  await page.locator("#guUpdate").click();
+  await expect(page.locator("#upNow")).toHaveText("Skywave build 56");
+}
+
+test("a grown-up checks for updates: it shows the build and what the look found", async ({ page }) => {
+  await updateScreen(page);
+  await expect(page.locator("#upLast")).toContainText("hasn't looked for an update yet");
+  await page.locator("#upCheck").click();
+  await expect(page.locator("#upLast")).toContainText("Last looked");
+  await expect(page.locator("#upLast")).toContainText("up to date (build 56)");
+  await expect(page.locator("#upCheck")).toBeEnabled();
+  await page.locator("#upClose").click();
+  await expect(page.locator("#upd")).toBeHidden();
+});
+
+test("a look that takes the Pi a while is waited for, and the answer shown when it comes", async ({ page }) => {
+  await updateScreen(page);
+  let asked = false, polls = 0;
+  await page.route("**/api/grownup", async r => {
+    const body = r.request().postData() || "";
+    const update = u => r.fulfill({ json: { ok: true, update: { build: 56, channel: "stable", ...u } } });
+    if (/"do":"update-check"/.test(body)) { asked = true; return update({ checked: "2026-12-26T21:00:00+00:00", result: "up to date (build 56)", asking: true }); }
+    if (/"do":"update"/.test(body) && asked) return update(++polls < 2 ? { checked: "2026-12-26T21:00:00+00:00", result: "up to date (build 56)", asking: true }
+      : { checked: "2026-12-26T21:00:00+00:00", result: "installed build 57 (was 56)", asking: false });      // the same note time is fine: it is "asking" that says when it is over
+    return r.continue();
+  });
+  await page.locator("#upCheck").click();
+  await expect(page.locator("#upCheck")).toBeDisabled();
+  await expect(page.locator("#upMsg")).toContainText("Looking for an update");
+  await expect(page.locator("#upLast")).toContainText("installed build 57 (was 56)", { timeout: 15000 });
+  await expect(page.locator("#upCheck")).toBeEnabled();
+  await page.unroute("**/api/grownup");
+});
+
+test("leaving the update screen while a look is on its way never draws it afterwards", async ({ page }) => {
+  await updateScreen(page);
+  await page.route("**/api/grownup", r => /"do":"update-check"/.test(r.request().postData() || "")
+    ? r.fulfill({ json: { ok: true, update: { build: 56, channel: "stable", checked: "2026-12-26T21:00:00+00:00", result: "x", asking: true } } }) : r.continue());
+  await page.locator("#upCheck").click();
+  await page.locator("#upClose").click();
+  await expect(page.locator("#upd")).toBeHidden();
+  await page.waitForTimeout(3500);
+  await expect(page.locator("#upd")).toBeHidden();
+  await expect(page.locator("#upMsg")).toHaveText("");
+  await page.unroute("**/api/grownup");
+});
+
+test("a look that could not reach the internet says so in plain words, and a failed first load can be tried again", async ({ page }) => {
+  await open(page, "grownup");
+  for (const k of "1234") await page.locator(`[data-gk="${k}"]`).click();
+  await page.locator("[data-gk=ok]").click();
+  let fail = true;
+  await page.route("**/api/grownup", r => {
+    if (!/"do":"update"/.test(r.request().postData() || "")) return r.continue();
+    return fail ? r.fulfill({ status: 500, json: { error: "Couldn't look." } })
+      : r.fulfill({ json: { ok: true, update: { build: 56, channel: "stable", checked: "2026-12-26T21:00:00+00:00", result: "could not check: <urlopen error [Errno -3] Temporary failure in name resolution>", asking: false } } });
+  });
+  await page.locator("#guUpdate").click();
+  await expect(page.locator("#upMsg")).toHaveText("Couldn't look.");
+  await expect(page.locator("#upCheck")).toBeEnabled();                       // not stuck: it can be tried again
+  fail = false;
+  await page.locator("#upClose").click();
+  await page.locator("#guUpdate").click();
+  await expect(page.locator("#upLast")).toContainText("couldn't reach the internet to check");
+  await expect(page.locator("#upLast")).not.toContainText("urlopen");
   await page.unroute("**/api/grownup");
 });

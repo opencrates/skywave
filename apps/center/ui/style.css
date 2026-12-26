@@ -322,9 +322,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .gu-row .opt { min-height: 0; padding: 6px 12px; font-size: var(--sw-kiosk-text-label); }
 .gu-lv { font-family: var(--mono); color: var(--sun); font-size: var(--sw-kiosk-text-min); margin-top: 8px; }
 .gu-side { display: grid; grid-template-rows: auto auto 1fr; gap: 14px; align-content: start; }
-.gu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gu-btns .opt:not(#guSetup, #guTurn, #guExplorer, #guWifi) { grid-column: 1 / -1; }          /* four buttons in two rows of two: the column has to fit the screen */
-.gu-btns .opt:is(#guSetup, #guTurn, #guExplorer, #guWifi) { padding-left: 6px; padding-right: 6px; }
+.gu-btns { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; }
+.gu-btns .opt { grid-column: span 12; }
+.gu-btns .opt:is(#guSetup, #guTurn) { grid-column: span 6; }                      /* the column has to fit the screen: two buttons, then three, share a row */
+.gu-btns #guExplorer { grid-column: span 5; }
+.gu-btns #guWifi { grid-column: span 3; }
+.gu-btns #guUpdate { grid-column: span 4; }
+.gu-btns .opt:is(#guSetup, #guTurn, #guExplorer, #guWifi, #guUpdate) { padding-left: 6px; padding-right: 6px; }
 .gu-btns .opt { font-size: var(--sw-kiosk-text-body); }
 .list li .t-act { margin-left: auto; padding: 4px 14px; font-size: var(--sw-kiosk-text-label); }
 
@@ -539,3 +543,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .wf-side p { margin: 0; }
 .wf-side .opt { min-height: var(--sw-kiosk-target); }
 .wf-now { font-size: var(--sw-kiosk-text-title); font-weight: 800; color: var(--white); overflow-wrap: anywhere; }
+
+/* software updates */
+.up-card { grid-template-rows: 44px 1fr 64px; }
+.up-body { display: grid; gap: 18px; align-content: start; max-width: 640px; }
+.up-body p { margin: 0; }
+.up-body .opt { min-height: var(--sw-kiosk-target); justify-self: start; padding-left: 28px; padding-right: 28px; }
+.up-now { font-size: var(--sw-kiosk-text-title); font-weight: 800; color: var(--white); }

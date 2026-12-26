@@ -63,7 +63,7 @@ const GEAR_ICON = { rain: "i-umbrella", snow: "i-snow", coat: "i-jacket", jacket
 /* ---- navigation ---- */
 function show(id) {
   if (id === "home" && !REVEAL.awake) return openCode(true);       // nothing else until the Mission 1 code is typed
-  if (id !== "grownup") { closePhone(); closeWifi(); }
+  if (id !== "grownup") { closePhone(); closeWifi(); closeUpdate(); }
   if (id !== "alarmset") closeTyper();
   if (id === "bedside") { $("pop").hidden = $("form").hidden = true; F = null; holdCheers(true); }  // an alarm: good news waits until it's over
   else if (id !== "sky") closePop();
@@ -1478,6 +1478,54 @@ $("wfSide").addEventListener("click", e => {
 function closeWifi() { WIFI_ASK++; WIFI_AGAIN = null; WIFI = null; $("wifi").hidden = true; paint($("wfList"), ""); paint($("wfSide"), ""); $("wfMsg").textContent = ""; }
 $("wfClose").addEventListener("click", closeWifi);
 $("guWifi").addEventListener("click", openWifi);
+
+/* ---- software updates: what is installed, what the last look found, and a look now ---- */
+let UPD_ASK = 0;
+const updWhen = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: tz.zone }); };
+const updResult = t => /^could not check/.test(t || "") ? "couldn't reach the internet to check (is the Wi-Fi on?)" : t || "no answer";
+function drawUpdate(u, waiting) {
+  $("upNow").textContent = u.build ? `Skywave build ${u.build}` : "Skywave";
+  $("upLast").textContent = u.checked ? `Last looked ${updWhen(u.checked)}: ${updResult(u.result)}.` : "It hasn't looked for an update yet. It looks each afternoon, and when you tap the button.";
+  $("upCheck").disabled = !!waiting;
+}
+async function openUpdate() {
+  const ask = ++UPD_ASK;
+  $("upNow").textContent = ""; $("upLast").textContent = ""; $("upMsg").textContent = ""; $("upCheck").disabled = true; $("upd").hidden = false;
+  const r = await grownup({ do: "update" });
+  if (ask !== UPD_ASK) return;                                // closed (or the grown-up has left) meanwhile
+  const u = r.ok && r.data && r.data.update;
+  if (!u) { $("upCheck").disabled = false; $("upMsg").textContent = r.data?.error || "Couldn't look. Try again."; return; }
+  drawUpdate(u, u.asking);
+  if (u.asking) waitUpdate(ask);
+}
+async function checkUpdate() {
+  const ask = ++UPD_ASK;
+  $("upCheck").disabled = true; $("upMsg").textContent = "Asking…";
+  const r = await grownup({ do: "update-check" });
+  if (ask !== UPD_ASK) return;
+  const u = r.ok && r.data && r.data.update;
+  if (!u) { $("upCheck").disabled = false; $("upMsg").textContent = r.data?.error || "Couldn't ask. Try again."; return; }
+  drawUpdate(u, u.asking);
+  if (u.asking) waitUpdate(ask); else $("upMsg").textContent = "";                // a demo answers at once
+}
+/* The Pi looks within a minute (a look that is under way counts as asking until it has written its note). A newer build installs by
+   itself and restarts Command Center for a moment, so an answer that fails is not the end: keep asking. */
+async function waitUpdate(ask) {
+  $("upMsg").textContent = "Looking for an update… this can take a few minutes. A newer one installs by itself: then go back to the home screen to see it.";
+  for (let i = 0; i < 60; i++) {
+    await new Promise(res => setTimeout(res, 3000));
+    if (ask !== UPD_ASK || $("upd").hidden) return;
+    const r = await grownup({ do: "update" });
+    if (ask !== UPD_ASK || $("upd").hidden) return;
+    const u = r.ok && r.data && r.data.update;
+    if (u && !u.asking) { drawUpdate(u, false); $("upMsg").textContent = ""; return; }
+  }
+  $("upCheck").disabled = false; $("upMsg").textContent = "No answer yet. It may still be working: tap the button to ask again in a minute.";
+}
+function closeUpdate() { UPD_ASK++; $("upd").hidden = true; $("upMsg").textContent = ""; }
+$("upClose").addEventListener("click", closeUpdate);
+$("upCheck").addEventListener("click", checkUpdate);
+$("guUpdate").addEventListener("click", openUpdate);
 
 /* ---- turn the screen around: for a panel that ended up mounted the other way up ---- */
 function setFlip(on) { FLIP = !!on; try { localStorage.setItem("flip", FLIP ? "1" : "0"); } catch (e) {} fit(); }

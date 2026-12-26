@@ -54,6 +54,7 @@ features:
 - alarm-message
 - phone-notes
 - wifi-setup
+- update-check
 guide:
   # draft: written, not yet built by a test family. ready: every step verified by at least one family.
   status: draft

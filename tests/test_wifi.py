@@ -1,6 +1,7 @@
 """Joining another Wi-Fi network from the grown-ups screen: what is asked of nmcli, what a failed join leaves behind,
 that the networks the Pi remembers are never lost, and that the password never comes back out."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -717,7 +718,7 @@ def test_the_real_host_is_used_outside_a_demo(monkeypatch):
     assert isinstance(wifi.host(), wifi.DemoHost) and wifi.host() is wifi.host()
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("SKYWAVE_REPO") or Path(__file__).resolve().parents[1])         # mutation testing runs a staged copy
 RULE = ROOT / "deploy" / "polkit" / "50-skywave-wifi.rules"
 ACTIONS = ["org.freedesktop.NetworkManager.settings.modify.system", "org.freedesktop.NetworkManager.network-control", "org.freedesktop.NetworkManager.wifi.scan"]
 
@@ -777,8 +778,6 @@ def test_a_login_name_that_could_change_the_rule_gets_no_rule(tmp_path, user):
 
 
 def test_the_rule_is_part_of_the_release_the_installer_unpacks_and_removed_with_it():
-    from tools import make_bundle
-    assert "deploy/polkit/50-skywave-wifi.rules" in make_bundle.release_files(ROOT, untracked=True)
     text = (ROOT / "deploy" / "install.sh").read_text()
     assert "$REL/deploy/polkit/50-skywave-wifi.rules" in text and text.count("50-skywave-wifi.rules") >= 3 and "\nallow_wifi\n" in text
 

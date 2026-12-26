@@ -171,6 +171,12 @@ skywave-update --request     # look now; no password, because it can only instal
 sudo skywave-update --force  # look now even near an alarm, or after three failures
 ```
 
+**Grown-ups > Updates** (behind the PIN) shows the build that is running and what the last look found, and its **Check for updates**
+button does what `skywave-update --request` does: Command Center leaves the `update-now` file in its data folder and the update
+service looks right away (`skywave_center/updates.py`). A newer release installs by itself; the screen waits up to three
+minutes for the answer (a look counts as under way while the file is there or `skywave-update.service` is running), and the
+home screen reloads itself once the new server is up. It never installs anything itself.
+
 `/etc/skywave/channel` is `stable` (what families get) or `test` (pre-releases too): `sudo bash install.sh --channel test`
 sets it for a bench Pi. Switch updates off with `sudo systemctl disable --now skywave-update.timer skywave-update.path`.
 

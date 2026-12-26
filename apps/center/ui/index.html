@@ -181,6 +181,7 @@
           <button type="button" class="opt" id="guPhone">Notes from your phone</button>
           <button type="button" class="opt" id="guExplorer">New explorer</button>
           <button type="button" class="opt" id="guWifi">Wi-Fi</button>
+          <button type="button" class="opt" id="guUpdate">Updates</button>
         </div>
         <span class="msg" id="guMsg" role="status"></span>
       </div>
@@ -200,6 +201,14 @@
       <div class="form-head"><b id="wfTitle">Wi-Fi</b><button type="button" class="back" id="wfClose">Close</button></div>
       <div class="wf-body"><div class="wf-list" id="wfList"></div><div class="wf-side" id="wfSide"></div></div>
       <div class="form-foot"><span class="msg" id="wfMsg" role="status"></span></div>
+    </div>
+  </div>
+  <!-- software updates: what is installed, what the last look found, and a look now -->
+  <div class="overlay" id="upd" hidden role="dialog" aria-modal="true" aria-labelledby="upTitle">
+    <div class="form-card up-card">
+      <div class="form-head"><b id="upTitle">Updates</b><button type="button" class="back" id="upClose">Close</button></div>
+      <div class="up-body"><div class="up-now" id="upNow"></div><p class="ph-fine" id="upLast"></p><button type="button" class="opt" id="upCheck">Check for updates</button></div>
+      <div class="form-foot"><span class="msg" id="upMsg" role="status"></span></div>
     </div>
   </div>
   <!-- typing on the touchscreen: letters for a wake-up message (a plugged-in keyboard works too) -->

@@ -91,7 +91,8 @@ import json, sys
 got = {c["name"]: c["status"] for c in json.load(open(sys.argv[1]))}
 assert got["server"] == "ok" and got["setup"] == "ok" and got["room"] == "ok", got
 assert got["display"] == "warn" and got["touch"] == "warn" and got["power"] == "warn", got
-assert set(got) == {"server", "setup", "screen", "display", "touch", "sound", "clock", "internet", "power", "heat", "room"}, got
+assert got["wifi setup"] == "warn", got               # no NetworkManager in a container: the screen can't change Wi-Fi, and the doctor says so
+assert set(got) == {"server", "setup", "screen", "display", "touch", "sound", "clock", "internet", "wifi setup", "power", "heat", "room"}, got
 PY
 ok "skywave-doctor reports the container the way it should"
 

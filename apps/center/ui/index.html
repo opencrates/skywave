@@ -4,10 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Command Center</title>
+<!-- Until the screen has drawn, this page says so instead of showing white. Written here, ahead of the stylesheets and not in
+     style.css, so it works when the files after it failed to load or are still loading (an update was swapping them). -->
+<style>
+  html, body { margin: 0; background: #06101E; }
+  #boot { position: fixed; inset: 0; z-index: 99999; background: #06101E; overflow: hidden; }
+  #bootBox { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 24px; color: #FFFFFF;
+             font: 600 32px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
+  #bootBox button { font: inherit; font-weight: 800; color: #FFFFFF; background: #10213A; border: 3px solid #FFFFFF; border-radius: 999px; padding: 18px 48px; }
+</style>
+<script>
+  /* Still here after 8 seconds: say so and offer Reload. After 20: reload without being asked, and keep trying. A reload only
+     happens when the server answers, so it never swaps this page for the browser's own error page in the middle of an update.
+     The box is turned the way the screen is (see fit() in app.js): a quarter turn in a portrait window, and half a turn more
+     when the grown-up has turned the screen around. */
+  (function () {
+    function el(id) { return document.getElementById(id); }
+    function turn() {
+      var box = el("bootBox"); if (!box) return;
+      var flip = false; try { flip = localStorage.getItem("flip") === "1"; } catch (e) {}
+      var W = innerWidth, H = innerHeight, rot = ((H > W ? 90 : 0) + (flip ? 180 : 0)) % 360, side = rot % 180 === 90,
+          w = side ? H : W, h = side ? W : H, s = box.style;
+      s.width = w + "px"; s.height = h + "px"; s.left = (W - w) / 2 + "px"; s.top = (H - h) / 2 + "px"; s.transform = "rotate(" + rot + "deg)";
+    }
+    window.bootTurn = turn; addEventListener("resize", turn); document.addEventListener("DOMContentLoaded", turn);
+    function again() {
+      if (!el("boot")) return;
+      fetch("/api/status", { cache: "no-store" }).then(function (r) { if (!el("boot")) return; if (r.ok) location.reload(); else retry(); }, retry);
+    }
+    function retry() { setTimeout(again, 4000); }
+    setTimeout(function () {
+      var w = el("bootWords"), b = el("bootReload"); if (!w || !b) return;
+      turn(); w.textContent = "Command Center is taking longer than it should.";
+      b.hidden = false; b.addEventListener("click", again);
+    }, 8000);
+    setTimeout(again, 20000);
+  })();
+</script>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="boot">
+  <div id="bootBox">
+    <div id="bootWords">Command Center is starting&hellip;</div>
+    <button id="bootReload" type="button" hidden>Reload</button>
+  </div>
+</div>
+<script>if (window.bootTurn) bootTurn();</script>
 <!-- The stage is drawn at the Touch Display 2's landscape size (1280x720) and scaled to fit the window. -->
 <div id="stage">
 

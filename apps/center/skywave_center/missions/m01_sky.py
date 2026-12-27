@@ -14,7 +14,7 @@ MANIFEST = {
     "mission": 1,
     "features": ["moon-phases", "planets-tonight", "space-station-passes", "meteor-showers", "rocket-launches",
                  "nasa-picture", "aurora-chance", "sunrise-alarm", "sky-tiles", "internet-sky-tiles", "gear-up",
-                 "tonights-one-thing", "your-window", "alarm-message", "phone-notes", "wifi-setup", "update-check",
+                 "tonights-one-thing", "your-window", "alarm-message", "phone-notes", "wifi-setup", "update-check", "screen-recovery",
                  "setup-screen", "alarm-settings", "mission-levels", "logbook", "grown-up-summary"],
     "api": ["/api/sky", "/api/calendar", "/api/gear", "/api/alarm", "/api/settings", "/api/progress",
             "/api/tonight", "/api/window"],

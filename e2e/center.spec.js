@@ -28,6 +28,107 @@ async function sky(page, body) {
   });
 }
 
+test.describe("a screen that does not start", () => {
+  test("says so, offers Reload, and loads by itself once the files are back", async ({ page }) => {
+    let broken = true;
+    await page.route("**/app.js", route => broken ? route.abort() : route.continue());
+    await page.clock.install();
+    await page.goto("/");
+    const boot = page.locator("#boot");
+    await expect(boot).toBeVisible();
+    await expect(boot).toContainText("starting");
+    expect(await page.locator("#boot").evaluate(e => getComputedStyle(e).backgroundColor)).toBe("rgb(6, 16, 30)");   // dark, never white
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe("rgb(255, 255, 255)");
+    await expect(page.locator("#bootReload")).toBeHidden();
+    await page.clock.runFor(9000);
+    await expect(boot).toContainText("taking longer than it should");
+    await expect(page.locator("#bootReload")).toBeVisible();
+    broken = false;
+    await page.locator("#bootReload").click();                           // a grown-up taps Reload
+    await expect(page.locator("#home")).toBeVisible();   // the script started
+    await expect(boot).toHaveCount(0);
+  });
+
+  test("reloads itself after 20 seconds without anyone touching it", async ({ page }) => {
+    let broken = true;
+    await page.route("**/app.js", route => broken ? route.abort() : route.continue());
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.locator("#boot")).toBeVisible();
+    broken = false;
+    await page.clock.runFor(21000);
+    await expect(page.locator("#home")).toBeVisible();   // the script started
+    await expect(page.locator("#boot")).toHaveCount(0);
+  });
+
+  test("the cover reloads only when the server answers, so it never lands on the browser's error page", async ({ page }) => {
+    await page.route("**/app.js", route => route.abort());
+    let up = false, pages = 0, probes = 0;
+    page.on("request", r => { if (r.url().endsWith("/") && r.resourceType() === "document") pages++; });
+    await page.route("**/api/status", route => { probes++; return up ? route.continue() : route.abort(); });
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.locator("#boot")).toBeVisible();
+    const step = async s => { for (let i = 0; i < s; i++) { await page.clock.runFor(4000); await page.waitForTimeout(150); } };   // a few seconds at a time: each answer sets the next timer
+    await step(10);                                                       // 20 s: it asks, the server is down, it asks again every 4 s
+    expect(probes).toBeGreaterThanOrEqual(3);
+    expect(pages).toBe(1);                                                // and has not reloaded
+    up = true;
+    await page.unroute("**/app.js");
+    await step(2);
+    await expect.poll(() => pages).toBe(2);                               // the server answers: now it reloads
+    await expect(page.locator("#home")).toBeVisible();
+  });
+
+  test("a screen that is still waiting for the server keeps the cover and does not say it is alive", async ({ page }) => {
+    const alive = [];
+    page.on("request", r => { if (r.url().endsWith("/api/alive")) alive.push(r); });
+    await page.route("**/api/status", () => {});                          // never answered
+    await page.clock.install();
+    await page.goto("/");
+    await page.clock.runFor(10000);
+    await expect(page.locator("#boot")).toBeVisible();
+    await expect(page.locator("#bootReload")).toBeVisible();
+    expect(alive.length).toBe(0);
+  });
+
+  test("a screen whose stylesheet did not load keeps the cover and does not say it is alive", async ({ page }) => {
+    const alive = [];
+    page.on("request", r => { if (r.url().endsWith("/api/alive")) alive.push(r); });
+    await page.route("**/style.css", route => route.abort());
+    await page.clock.install();
+    await page.goto("/");
+    await page.clock.runFor(10000);
+    await expect(page.locator("#boot")).toBeVisible();
+    expect(alive.length).toBe(0);
+  });
+
+  test("the cover stands upright on the portrait panel, as the screen does, and follows a turned-around screen", async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 1280 });
+    await page.route("**/app.js", route => route.abort());
+    await page.clock.install();
+    await page.goto("/");
+    const box = () => page.locator("#bootBox").evaluate(e => { const r = e.getBoundingClientRect(); return { t: e.style.transform, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; });
+    expect(await box()).toEqual({ t: "rotate(90deg)", x: 0, y: 0, w: 720, h: 1280 });                // a quarter turn, filling the panel
+    await page.evaluate(() => localStorage.setItem("flip", "1"));
+    await page.reload();
+    expect(await box()).toEqual({ t: "rotate(270deg)", x: 0, y: 0, w: 720, h: 1280 });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(box).toEqual({ t: "rotate(180deg)", x: 0, y: 0, w: 1280, h: 720 });
+  });
+
+  test("a working screen says it is alive at once and every 30 seconds", async ({ page }) => {
+    const alive = [];
+    page.on("request", r => { if (r.url().endsWith("/api/alive")) alive.push(r); });
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.locator("#boot")).toHaveCount(0);
+    await expect.poll(() => alive.length).toBe(1);
+    await page.clock.runFor(61000);
+    await expect.poll(() => alive.length).toBe(3);
+  });
+});
+
 test.describe("home", () => {
   test("after an update the screen loads the new release by itself, but only from home", async ({ page }) => {
     let now = "one 1";

@@ -1,5 +1,8 @@
 /* Command Center touchscreen. Plain JS, no build step, so it runs as-is in Chromium on the Pi. */
 const $ = id => document.getElementById(id);
+/* Once this screen has drawn (and its stylesheet came with it) the "starting" cover (index.html) goes, and the Pi's watchdog
+   hears every 30 seconds that the screen is alive. A browser that stays silent is started again (skywave_center/kiosk.py `watch`). */
+const alive = () => fetch("/api/alive").catch(() => {});
 /* Redraw only what changed, so a refresh doesn't blink or play an entrance again. */
 const paint = (el, html) => { if (el.painted !== html) { el.innerHTML = html; el.painted = html; } };
 const api = path => fetch(path).then(r => r.ok ? r.json() : Promise.reject(r.status));
@@ -1561,6 +1564,7 @@ function refreshAll() { loadSky(); loadTonight(); loadGear(); alarmLoop(); loadP
     ACTIVATION = s.activation || {}; applyReveal(s.reveal);
   } catch (e) {}
   drawTiles(1); tick(); setInterval(tick, 10000);
+  if (getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()) { $("boot")?.remove(); alive(); setInterval(alive, 30000); }   // drawn, and styled
   refreshAll(); setInterval(loadSky, 15 * 60000); setInterval(loadTonight, 60000);
   setInterval(() => { if (!$("window").hidden) lookAgain(); }, 60000); setInterval(loadGear, 30 * 60000); 
   setInterval(loadProgress, 60000); setInterval(checkRelease, 60000);

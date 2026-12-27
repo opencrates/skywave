@@ -9,6 +9,7 @@ import copy
 import json
 import os
 import threading
+import time
 from datetime import timedelta
 import traceback
 from dataclasses import asdict
@@ -166,6 +167,21 @@ def release() -> str:
 
 RELEASE = release()                 # read once: it names the code this process is running, whatever changes on disk
 
+# The screen says "alive" every half minute. The kiosk's watchdog (kiosk.py `watch`) reads how long ago that was: a
+# browser that is open but shows nothing (a page that loaded mid-update, a stuck renderer) never says it, and the
+# watchdog starts the browser again. `up` is how long this server has run, so a restart is not mistaken for silence.
+STARTED = time.monotonic()
+_seen = {"at": None}
+
+
+def screen_alive() -> None:
+    _seen["at"] = time.monotonic()
+
+
+def screen_watch() -> dict:
+    now = time.monotonic()
+    return {"up": int(now - STARTED), "seen_ago": None if _seen["at"] is None else int(now - _seen["at"])}
+
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
@@ -235,6 +251,11 @@ class Handler(SimpleHTTPRequestHandler):
         if not self._local_only():
             return
         path = urlparse(self.path).path
+        if path == "/api/alive":
+            screen_alive()
+            return self._json(200, {"ok": True})
+        if path == "/api/watch":
+            return self._json(200, screen_watch())
         if path == "/api/status":
             s = settings()
             try:

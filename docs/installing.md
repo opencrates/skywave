@@ -36,6 +36,15 @@ stale profile locks and clears Chromium's saved copies of the screen, so a power
 "profile in use" error and an update is never hidden behind a cached page. Five quick exits in a row set the browser's
 profile aside and start a fresh one.
 
+A browser that is open but shows nothing (the page loaded while an update was swapping files, or its renderer hung) is
+handled twice. `index.html` carries its own dark "Command Center is starting" cover, which the script removes as soon as
+it runs; after 8 seconds it says it is taking longer and offers **Reload**, and after 20 seconds it reloads itself and
+keeps trying. If even the page itself never loaded, nothing in the page can help, so `skywave-session` also runs
+`skywave_center.kiosk watch`: every running screen asks `/api/alive` every 30 seconds, and a browser that has been open
+for 150 seconds, on a server that has been up that long, while no screen has checked in for 150 seconds, is stopped and
+the session starts a fresh one (the log line is `no sign of life from the screen`). It is a safety net, not a promise:
+a stuck screen can stay stuck for up to about three minutes, and this does not look at what the screen shows.
+
 Checks the installer makes before it changes anything: exactly one release tarball; every file under `release/`,
 `wheels/` and `data/` is listed in `SHA256SUMS`, and every listed file matches. (`SHA256SUMS` catches a damaged or
 mixed-up copy; it does not defend against someone who can rewrite the whole folder.)

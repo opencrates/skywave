@@ -78,6 +78,10 @@ features:
   mission: 1
   title: A grown-up asks for a software update look from the touchscreen, and sees what is installed and what the last look found
   status: built
+- id: screen-recovery
+  mission: 1
+  title: A screen that stays blank or white (opened mid-update, or stuck) says so and offers Reload, loads again by itself, and is restarted by the Pi if it never checks in
+  status: built
 - id: overnight-report
   mission: 1
   title: Wake-up report

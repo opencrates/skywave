@@ -55,6 +55,7 @@ features:
 - phone-notes
 - wifi-setup
 - update-check
+- screen-recovery
 guide:
   # draft: written, not yet built by a test family. ready: every step verified by at least one family.
   status: draft

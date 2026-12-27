@@ -220,6 +220,25 @@ def test_local_hosts_are_allowed(srv, host):
     assert request(srv, "GET", "/api/status", headers={"Host": host})[0] == 200
 
 
+def test_the_screen_says_it_is_alive_and_the_watchdog_can_ask_how_long_ago(srv, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(server, "STARTED", 900.0)
+    monkeypatch.setitem(server._seen, "at", None)
+    assert json.loads(request(srv, "GET", "/api/watch")[2]) == {"up": 100, "seen_ago": None}
+    code, _, body = request(srv, "GET", "/api/alive")
+    assert code == 200 and json.loads(body) == {"ok": True}
+    clock[0] = 1042.9
+    assert json.loads(request(srv, "GET", "/api/watch")[2]) == {"up": 142, "seen_ago": 42}
+    request(srv, "GET", "/api/watch")
+    assert json.loads(request(srv, "GET", "/api/watch")[2])["seen_ago"] == 42          # asking is not a sign of life
+
+
+@pytest.mark.parametrize("path", ["/api/alive", "/api/watch"])
+def test_the_life_signs_are_for_this_pi_only(srv, path):
+    assert request(srv, "GET", path, headers={"Host": "evil.test"})[0] == 403
+
+
 def test_silence_from_another_site_is_refused(srv, monkeypatch):
     monkeypatch.setenv("SKYWAVE_NOW", "2026-11-30T07:05:00-06:00")
     code, _, _ = request(srv, "POST", "/api/alarm/silence", body=b"", headers={"Origin": "https://evil.test"})

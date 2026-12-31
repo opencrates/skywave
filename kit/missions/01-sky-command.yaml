@@ -162,8 +162,10 @@ guide:
       Your box may have a stand and a speaker in it. If not, look around the house: a spare one could have a new job.
     do:
     - >-
-      Stand: if there's a tripod in the box, screw it into the round threaded hole on the back. Or use a spare stand you
-      have at home.
+      Stand: if there's a tripod in the box, screw it into the round threaded hole on the bottom edge of the case. It's a
+      small M4 thread. Or use a spare tripod you have at home: a normal camera tripod has a bigger quarter-inch screw
+      (called 1/4-20), so a grown-up needs a 1/4-20 female to M4 male adapter, which has an M4 screw on one end to go
+      into the case.
     - "USB speaker: plug it into any USB port."
     - >-
       Bluetooth speaker: a grown-up pairs it once, before build day. After that it joins by itself, a little after the

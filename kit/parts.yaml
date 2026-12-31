@@ -72,13 +72,17 @@ missions:
   - id: m01-stand
     name: Desk stand
     model: Waveshare Mini Tripod (B), 1/4"-20 · PiShop
-    job: Screws into the case's back mounting hole so the screen stands on a desk
+    job: Screws into the case's M4 mounting hole, on the bottom edge, so the screen stands on a desk
     price: 7.95
     price_status: ok
     kind: part
     store: pishop
     quoted: '2026-11-27'
-    note: The case ships without a stand
+    note: >-
+      The case ships without a stand. Using your own tripod instead? The case's hole is an M4 thread, not the 1/4"-20
+      on a standard camera tripod, so check your tripod's screw. A 1/4"-20 tripod needs a 1/4"-20 female to M4 male
+      adapter (one end takes the tripod's screw, the other end is a male M4 screw that goes into the case). This Mini
+      Tripod comes with the M4 adapter
     link: https://www.pishop.us/product/portable-mini-tripod-b-1-4-20-m4-adapter-black/
   - id: m01-mounting
     name: Mounting strips and cable ties
